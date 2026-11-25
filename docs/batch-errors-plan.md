@@ -17,10 +17,10 @@ Done and verified:
 - [x] `Table::name()` and `Table::chain(name)` added
 - [x] Test: `examples/broken_batch.cpp`, built with `-DNFTPP_BUILD_EXAMPLES=ON`
 
-**Nothing is committed yet.** Uncommitted in the working tree: your batch/types/expr/rule
-fixes, plus Claude's additions: `Table::name()`/`chain()`, `Rule::` on `parse_prefix`
-(`src/rule.cpp:302`), `examples/broken_batch.cpp`, the `NFTPP_BUILD_EXAMPLES` block at the
-end of `CMakeLists.txt`, and this file. Check with `git status` / `git diff`.
+**Branch:** `batch-error-reporting` (not pushed, not merged into `main`). Commits
+`6bca1e9` (build fixes) and `b7e630f` (this work, WIP). After those: rule-order fix
+(`NLM_F_APPEND`), `CHANGELOG.md`, `examples/basic_firewall.cpp`, `docs/testing-plan.md`.
+Check what's still uncommitted with `git status`.
 
 Test output today (debug prints):
 
@@ -240,6 +240,10 @@ without them (old kernels, error paths that don't set them); they only add detai
 
 ## Bugs noticed along the way (not part of this work)
 
+- **Rule order (FIXED 2026-11-25):** rules were sent without `NLM_F_APPEND`, so the
+  kernel prepended them and every chain came out reversed. Now
+  `NLM_F_CREATE | NLM_F_APPEND`. Found by running `examples/basic_firewall.cpp`; see
+  `docs/testing-plan.md`.
 - **Include order:** user code that includes `<linux/netfilter.h>` *before* nftpp
   headers fails with `redefinition of struct in_addr`. Fix: public headers include
   `<netinet/in.h>` first, or export nftpp's own family/hook constants so users don't
