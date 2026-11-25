@@ -126,7 +126,7 @@ namespace nftpp
             for (size_t ri = 0; const Rule &r : c.rules())
             {
                 seq = m_seq++;
-                nlmsghdr *nlh = nftnl_rule_nlmsg_build_hdr(buf, NFT_MSG_NEWRULE, table.family(), NLM_F_CREATE, seq);
+                nlmsghdr *nlh = nftnl_rule_nlmsg_build_hdr(buf, NFT_MSG_NEWRULE, table.family(), NLM_F_CREATE | NLM_F_APPEND, seq);
                 nftnl_rule_nlmsg_build_payload(nlh, r.native_handle());
                 origins.push_back({ObjectKind::Rule, ci, ri});
                 nftnl_batch_update(m_batch);
