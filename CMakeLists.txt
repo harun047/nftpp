@@ -60,3 +60,8 @@ target_link_libraries(nftpp
 
 
 
+
+if(NFTPP_BUILD_EXAMPLES)
+    add_executable(broken_batch examples/broken_batch.cpp)
+    target_link_libraries(broken_batch PRIVATE nftpp)
+endif()

@@ -6,8 +6,46 @@
 #include <libmnl/libmnl.h>
 #include <system_error>
 #include <poll.h>
+#include <iostream>
 
 #include <vector>
+
+namespace
+{
+
+    enum class ObjectKind
+    {
+        Table,
+        Chain,
+        Rule,
+        Unknown
+    };
+
+    struct Origin
+    {
+        ObjectKind object_kind = ObjectKind::Unknown;
+        size_t chain_idx = 0;
+        size_t rule_idx = 0;
+
+        const char *kind() const
+        {
+            switch (object_kind)
+            {
+            case ObjectKind::Table:
+                return "Table";
+
+            case ObjectKind::Chain:
+                return "Chain";
+
+            case ObjectKind::Rule:
+                return "Rule";
+
+            default:
+                return "Unknown";
+            }
+        }
+    };
+};
 
 namespace
 {
@@ -56,39 +94,51 @@ namespace nftpp
 
     void Batch::commit(const Table &table)
     {
-        int fd = mnl_socket_get_fd(m_socket);
+        std::vector<Origin> origins{};
         char *buf = static_cast<char *>(nftnl_batch_buffer(m_batch)); // grab the current pointer
-
-        nftnl_batch_begin(buf, m_seq++);
+        uint32_t seq = m_seq++;
+        nftnl_batch_begin(buf, seq);
         nftnl_batch_update(m_batch);
 
         buf = static_cast<char *>(nftnl_batch_buffer(m_batch));
 
         // serialize the table... the function internally ORs our flag with NLM_F_REQUEST
-        nlmsghdr *nlh = nftnl_table_nlmsg_build_hdr(buf, NFT_MSG_NEWTABLE, table.family(), NLM_F_CREATE, m_seq++);
+        seq = m_seq++;
+        const uint32_t first_seq = seq;
+        nlmsghdr *nlh = nftnl_table_nlmsg_build_hdr(buf, NFT_MSG_NEWTABLE, table.family(), NLM_F_CREATE, seq);
         nftnl_table_nlmsg_build_payload(nlh, table.native_handle());
+        origins.push_back(Origin{ObjectKind::Table, 0, 0});
         nftnl_batch_update(m_batch);
 
         // update the internal current pointer
         buf = static_cast<char *>(nftnl_batch_buffer(m_batch));
 
-        for (const Chain &c : table.chains())
+        for (size_t ci = 0; const Chain &c : table.chains())
         {
-            nlmsghdr *nlh = nftnl_chain_nlmsg_build_hdr(buf, NFT_MSG_NEWCHAIN, table.family(), NLM_F_CREATE, m_seq++);
+            seq = m_seq++;
+            nlmsghdr *nlh = nftnl_chain_nlmsg_build_hdr(buf, NFT_MSG_NEWCHAIN, table.family(), NLM_F_CREATE, seq);
             nftnl_chain_nlmsg_build_payload(nlh, c.native_handle());
+            origins.push_back(Origin{ObjectKind::Chain, ci, 0});
+
             nftnl_batch_update(m_batch);
             buf = static_cast<char *>(nftnl_batch_buffer(m_batch));
 
-            for (const Rule &r : c.rules())
+            for (size_t ri = 0; const Rule &r : c.rules())
             {
-                nlmsghdr *nlh = nftnl_rule_nlmsg_build_hdr(buf, NFT_MSG_NEWRULE, table.family(), NLM_F_CREATE, m_seq++);
+                seq = m_seq++;
+                nlmsghdr *nlh = nftnl_rule_nlmsg_build_hdr(buf, NFT_MSG_NEWRULE, table.family(), NLM_F_CREATE, seq);
                 nftnl_rule_nlmsg_build_payload(nlh, r.native_handle());
+                origins.push_back({ObjectKind::Rule, ci, ri});
                 nftnl_batch_update(m_batch);
                 buf = static_cast<char *>(nftnl_batch_buffer(m_batch));
+                ri++;
             }
+
+            ci++;
         }
 
-        nftnl_batch_end(buf, m_seq++);
+        seq = m_seq++;
+        nftnl_batch_end(buf, seq);
         nftnl_batch_update(m_batch);
 
         // get the iov len
@@ -132,9 +182,6 @@ namespace nftpp
         // poll the socket with zero timeout (checks and returns immediately)
         // the kernel runs the nftables instructions inside the sendmsg sys call... by the time it returns, if there are errors, they should already be in the queue.
 
-        int first_error = 0; // 0 means "nothing written down yet"
-        uint32_t failed_seq = 0;
-
         while (true)
         {
 
@@ -176,17 +223,15 @@ namespace nftpp
                     continue;
 
                 const auto *msg_err = static_cast<const nlmsgerr *>(mnl_nlmsg_get_payload(nlh));
-                if (msg_err->error != 0 && first_error == 0)
+                if (msg_err->error != 0)
                 {
-                    first_error = msg_err->error;
-                    failed_seq = msg_err->msg.nlmsg_seq; // which message failed
+                    int idx = nlh->nlmsg_seq - first_seq;
+                    auto orgn = origins[idx];
+                    std::cout << "Object kind: " << orgn.kind() << "\n";
+                    std::cout << "Object kind: " << orgn.chain_idx << "\n";
+                    std::cout << "Object kind: " << orgn.rule_idx << "\n";
                 }
             }
         }
-        if (first_error != 0)
-        {
-            throw std::system_error(-first_error, std::generic_category(),
-                                    "kernel rejected batch at message seq " + std::to_string(failed_seq));
-        }
     }
-}
+};

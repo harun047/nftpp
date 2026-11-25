@@ -15,9 +15,10 @@ namespace nftpp
     class Batch
     {
     private:
-        nftnl_batch *m_batch;
+                nftnl_batch *m_batch;
         mnl_socket *m_socket;
         uint32_t m_seq;
+        int fd;
 
         const size_t BATCH_PAGE_SIZE = getpagesize() * 32;            // 128 KB pages
         const size_t BATCH_OVERRUN_SIZE = UINT16_MAX + getpagesize(); // covers max_msg_size
@@ -35,12 +36,17 @@ namespace nftpp
                 throw std::runtime_error("mnl_socket_open() failed");
 
             mnl_socket_bind(m_socket, 0, MNL_SOCKET_AUTOPID);
+            int one = 1;
+            fd = mnl_socket_get_fd(m_socket);
+            setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, &one, sizeof(one)); // >=kernel 4.12
+            setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, &one, sizeof(one)); // >= kernel 4.3
         }
 
         ~Batch()
         {
             if (m_batch)
                 nftnl_batch_free(m_batch);
+            mnl_socket_close(m_socket);
         }
 
         void commit(const Table &table);

@@ -71,7 +71,15 @@ namespace nftpp
 
         nftnl_table *native_handle() const { return m_table; }
 
+        const std::string &name() const { return m_name; }
+
         const std::deque<Chain> &chains() const { return m_chains; }
+
+        Chain &chain(const std::string &name)
+        {
+            m_chains.emplace_back(name, m_name);
+            return m_chains.back();
+        }
     };
 
 }
