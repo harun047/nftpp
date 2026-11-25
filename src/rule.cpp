@@ -299,17 +299,17 @@ namespace nftpp
         return *this;
     }
 
-    int parse_prefix(const std::string &cidr)
+    int Rule::parse_prefix(const std::string &cidr)
     {
         size_t slash_pos = cidr.find("/");
         std::string ip = cidr.substr(0, slash_pos);
         return (slash_pos == std::string::npos) ? 128 : std::stoi(cidr.substr(slash_pos + 1));
     }
 
-    in_addr &Rule::parse_ip(const std::string &ip)
+    in_addr Rule::parse_ip(const std::string &ip)
     {
         size_t slash_pos = ip.find("/");
-        std::string ip = ip.substr(0, slash_pos);
+        std::string ip4 = ip.substr(0, slash_pos);
 
         in_addr addr{};
         if (inet_pton(AF_INET, ip.c_str(), &addr) != 1)
@@ -354,7 +354,7 @@ namespace nftpp
         return match_ip(ip, 16);
     }
 
-    in6_addr &Rule::parse_ip6(const std::string &ip6)
+    in6_addr Rule::parse_ip6(const std::string &ip6)
     {
 
         size_t slash_pos = ip6.find("/");
@@ -364,6 +364,7 @@ namespace nftpp
         {
             throw std::invalid_argument("Bad IPV6 address: " + ip6);
         }
+        return a;
     }
 
     Rule &Rule::match_ip6(const std::string &ip6, uint32_t offset)
@@ -429,9 +430,9 @@ namespace nftpp
         return is_ip6(cidr) ? match_dst_ip6(cidr) : match_dst_ip(cidr);
     }
 
-    Rule &Rule::dnat_ip(const std::string &ip4)
-    {
-    }
+    // Rule &Rule::dnat_ip(const std::string &ip4)
+    // {
+    // }
 
-    Rule &Rule::dnat_ip6(const std::string &ip6) {}
+    // Rule &Rule::dnat_ip6(const std::string &ip6) {}
 }

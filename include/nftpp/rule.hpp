@@ -46,9 +46,9 @@ namespace nftpp
         void add_bit_match(uint32_t sreg, uint32_t mask, BitMatch match);
 
         int parse_prefix(const std::string &cidr);
-        in_addr &parse_ip(const std::string &ip);
+        in_addr parse_ip(const std::string &ip);
 
-        in6_addr &parse_ip6(const std::string &ip6);
+        in6_addr parse_ip6(const std::string &ip6);
         bool is_ip6(const std::string &cidr);
 
     public:

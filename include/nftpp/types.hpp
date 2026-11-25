@@ -39,20 +39,6 @@ namespace nftpp
 
     static_assert(sizeof(L4Proto) == 1);
 
-    struct PortRange
-    {
-        uint16_t min;
-        uint16_t max;
-    };
-
-    struct NatTarget
-    {
-        std::optional<std::string> addr_min; // empty = keep the address (port-only dnat)
-        std::optional<std::string> addr_max; // empty = single address
-        std::optional<PortRange> ports;      // empty = keep the port
-        uint32_t flags = 0;
-    };
-
     enum class BitMatch
     {
         All,
