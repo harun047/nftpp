@@ -74,6 +74,8 @@ How `match_ct_state` and `match_ct_status` compare the given bits.
 
 `TCP`, `UDP`, `DCCP`, `SCTP`, `UDPLITE`: the protocols that have ports.
 
-## RateLimitType
+## Limit, LimitType, Per
 
-`Packets` or `Bytes`, for [`match_rate_limit`](rule.md#rate-limiting).
+The rate for [`match_limit` and `match_limit_over`](rule.md#rate-limiting): `Limit{.rate = 10,
+.per = Per::Minute}`. `LimitType` is `Packets` or `Bytes`; `Per` is `Second`, `Minute`, `Hour`,
+`Day` or `Week`.

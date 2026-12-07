@@ -7,7 +7,6 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
-#include <unistd.h>
 #include <vector>
 
 #include <libmnl/libmnl.h>
@@ -40,7 +39,7 @@ namespace nftpp
     struct BatchFailure
     {
         uint32_t seq = 0;
-        std::error_code code;                    // e.g. std::errc::operation_not_supported
+        std::error_code code; // e.g. std::errc::operation_not_supported
         ErrorLocation where;
         std::optional<std::string> kernel_msg;   // the kernel's own explanation, when it gives one
         std::optional<uint32_t> bad_attr_offset; // byte offset of the rejected attribute in the message

@@ -1,5 +1,4 @@
 #include <nftpp/nftpp.hpp>
-#include <libnftnl/rule.h>
 #include <iostream>
 
 using namespace nftpp;

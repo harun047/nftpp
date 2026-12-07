@@ -227,17 +227,24 @@ namespace nftpp::detail
         return expr;
     }
 
-    Expr make_limit(uint32_t rate_per_second, RateLimitType type, uint32_t burst, bool over)
+    Expr make_limit(const Limit &limit, bool over)
     {
+        if (limit.rate == 0)
+            throw std::invalid_argument("limit: rate must be at least 1");
+
+        // nft's default burst: 5 packets, or none for bytes
+        const uint32_t burst = limit.burst.value_or(limit.type == LimitType::Packets ? 5 : 0);
+
         nftnl_expr *e = nftnl_expr_alloc("limit");
         if (!e)
             throw std::runtime_error("nftnl_expr_alloc(limit) failed");
 
         Expr expr(e);
 
-        nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_RATE, rate_per_second);
-        nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_UNIT, 1);
-        nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_TYPE, static_cast<uint32_t>(type));
+        // rate and unit are 64-bit in the kernel (NLA_U64)
+        nftnl_expr_set_u64(e, NFTNL_EXPR_LIMIT_RATE, limit.rate);
+        nftnl_expr_set_u64(e, NFTNL_EXPR_LIMIT_UNIT, static_cast<uint64_t>(limit.per));
+        nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_TYPE, static_cast<uint32_t>(limit.type));
         nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_BURST, burst);
         nftnl_expr_set_u32(e, NFTNL_EXPR_LIMIT_FLAGS, over ? NFT_LIMIT_F_INV : 0);
 

@@ -33,7 +33,8 @@ Until 1.0.0, minor versions may contain breaking API changes.
   - transport: `match_proto`, `match_dport`, `match_dport_range`
   - conntrack: `match_ct_state`, `match_ct_status`, `match_ct_direction`, `match_ct_mark`
   - marks: `match_mark`
-  - rate limiting: `match_rate_limit`
+  - rate limiting: `match_limit` and `match_limit_over`, with a `Limit` of named fields
+    (`{.rate = 10, .per = Per::Minute}`)
 - Rule actions: `accept`, `drop`, `reject`, `reject_tcp_reset`, `set_mark`, `set_mark_bits`,
   `set_ct_mark`, `set_ct_mark_bits`, `save_mark`, `restore_mark`.
 - NAT:

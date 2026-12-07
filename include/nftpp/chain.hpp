@@ -21,7 +21,7 @@ namespace nftpp
             ChainType type;
             Hook hook;
             int32_t priority;             // Priority::Filter, Priority::SrcNat + 10, ...
-            std::optional<Policy> policy; // empty = kernel default (accept)
+            std::optional<Policy> policy = std::nullopt; // empty = kernel default (accept)
         };
 
         // normally made by Table::chain(), which passes the table's name and family

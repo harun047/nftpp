@@ -76,17 +76,33 @@ See [types.md](types.md) for the values.
 ## Rate limiting
 
 ```cpp
-Rule &match_rate_limit(uint32_t rate_per_second, RateLimitType type,
-                       uint32_t burst = 0, bool over = false);
+Rule &match_limit(const Limit &limit);        // nft: limit rate 10/second
+Rule &match_limit_over(const Limit &limit);   // nft: limit rate over 10/second
 ```
 
-Matches while traffic stays under `rate_per_second` packets (`RateLimitType::Packets`) or bytes
-(`RateLimitType::Bytes`) per second. `burst` allows short spikes above the rate. With
-`over = true` it matches the traffic *above* the limit instead.
+`match_limit` matches while traffic stays under the limit; `match_limit_over` matches the
+traffic above it. `Limit` has named fields, all but `rate` optional, in this order:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `rate` | required | how many packets (or bytes) are allowed; at least 1 |
+| `per` | `Per::Second` | over what time: `Second`, `Minute`, `Hour`, `Day`, `Week` |
+| `type` | `LimitType::Packets` | count `Packets` or `Bytes` |
+| `burst` | as nft: 5 packets, 0 bytes | how far a short spike may go above the rate |
 
 ```cpp
-rule.match_dport(22, L4Proto::TCP).match_rate_limit(10, RateLimitType::Packets, 0, true).drop();
+// nft: tcp dport 22 ct state new limit rate over 10/minute drop
+rule.match_dport(22, L4Proto::TCP)
+    .match_ct_state(CtState::New)
+    .match_limit_over({.rate = 10, .per = Per::Minute})
+    .drop();
+
+// nft: limit rate 1 mbytes/second burst 64 kbytes
+rule.match_limit({.rate = 1024 * 1024, .type = LimitType::Bytes, .burst = 64 * 1024});
 ```
+
+Designated initializers must follow the field order above. A rate of 0 throws
+`std::invalid_argument`.
 
 ## Packet mark
 

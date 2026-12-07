@@ -118,9 +118,13 @@ namespace nftpp
         Rule &match_ct_direction(CtDirection direction);
 
         // ---- rate limiting ----
-        // specify the type i.e packets or bytes, and whether the reverse i.e NLM_F_INV is true by setting over to true...
-        Rule &match_rate_limit(uint32_t rate_per_second, RateLimitType type,
-                               uint32_t burst = 0, bool over = false);
+        // nft: limit rate 10/second         .match_limit({.rate = 10})
+        // matches while traffic stays under the limit
+        Rule &match_limit(const Limit &limit);
+
+        // nft: limit rate over 10/minute    .match_limit_over({.rate = 10, .per = Per::Minute})
+        // matches the traffic above the limit
+        Rule &match_limit_over(const Limit &limit);
 
         // ---- packet mark ----
         // default mask = exact match on the whole mark (read-only, so safe as a default)

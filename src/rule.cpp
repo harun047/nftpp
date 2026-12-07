@@ -128,10 +128,15 @@ namespace nftpp
 
     // ---- rate limiting ----
 
-    Rule &Rule::match_rate_limit(uint32_t rate_per_second, RateLimitType type, uint32_t burst, bool over)
+    Rule &Rule::match_limit(const Limit &limit)
     {
-        add(detail::make_limit(rate_per_second, type, burst, over));
+        add(detail::make_limit(limit, false));
+        return *this;
+    }
 
+    Rule &Rule::match_limit_over(const Limit &limit)
+    {
+        add(detail::make_limit(limit, true));
         return *this;
     }
 

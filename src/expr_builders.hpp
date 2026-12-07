@@ -123,7 +123,7 @@ namespace nftpp::detail
     Expr make_masq(uint32_t flags = 0, std::optional<RegRange> port = std::nullopt);
 
     // limit
-    Expr make_limit(uint32_t rate_per_second, RateLimitType type, uint32_t burst = 0, bool over = false);
+    Expr make_limit(const Limit &limit, bool over);
 
     Expr make_reject(uint32_t type, uint8_t code);
 

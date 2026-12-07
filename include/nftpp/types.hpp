@@ -140,11 +140,11 @@ namespace nftpp
     struct NatTarget
     {
 
-        std::optional<std::string> addr_min; // empty = keep the address (port-only dnat)
-        std::optional<std::string> addr_max; // empty = single address
-        std::optional<PortRange> ports;      // empty = keep the port
+        std::optional<std::string> addr_min = std::nullopt; // empty = keep the address (port-only dnat)
+        std::optional<std::string> addr_max = std::nullopt; // empty = single address
+        std::optional<PortRange> ports = std::nullopt; // empty = keep the port
         NatFlag flags = NatFlag::None;       // e.g. NatFlag::Persistent | NatFlag::Random
-        std::optional<Family> family;        // Family::Ip / Family::Ip6, set by validate(); empty = no address
+        std::optional<Family> family = std::nullopt; // Family::Ip / Family::Ip6, set by validate(); empty = no address
 
         // Parses an nft-style target and validates it. Throws on bad input.
         //
@@ -208,10 +208,35 @@ namespace nftpp
         None
     };
 
-    enum class RateLimitType
+    // ---- rate limits: Rule::match_limit / match_limit_over ----
+
+    // what a limit counts
+    enum class LimitType
     {
-        Bytes = NFT_LIMIT_PKT_BYTES,
-        Packets = NFT_LIMIT_PKTS
+        Packets = NFT_LIMIT_PKTS,
+        Bytes = NFT_LIMIT_PKT_BYTES
+    };
+
+    // the time a rate is measured over. The value is its length in seconds, which is
+    // what the kernel expects.
+    enum class Per : uint64_t
+    {
+        Second = 1,
+        Minute = 60,
+        Hour = 60 * 60,
+        Day = 24 * 60 * 60,
+        Week = 7 * 24 * 60 * 60
+    };
+
+    // nft: limit rate 10/second burst 20 packets
+    //      Limit{.rate = 10, .per = Per::Second, .burst = 20}
+    struct Limit
+    {
+        uint64_t rate;                         // packets, or bytes with .type = LimitType::Bytes
+        Per per = Per::Second;
+        LimitType type = LimitType::Packets;
+        std::optional<uint32_t> burst = std::nullopt; // how far a short spike may go above the rate.
+                                               // Not set: as nft, 5 packets or 0 bytes
     };
 
     // IP_CT_DIR_ORIGINAL / IP_CT_DIR_REPLY from <linux/netfilter/nf_conntrack_tuple_common.h>.

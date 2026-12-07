@@ -44,7 +44,7 @@ nft rule it replaces:
 nft:    tcp dport 22 ct state new limit rate over 10/second drop
 nftpp:  rule.match_dport(22, L4Proto::TCP)
             .match_ct_state(CtState::New)
-            .match_rate_limit(10, RateLimitType::Packets, 0, true)
+            .match_limit_over({.rate = 10, .per = Per::Second})
             .drop();
 ```
 
