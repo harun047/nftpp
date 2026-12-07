@@ -28,6 +28,7 @@ add_library(nftpp
     src/attr_walk.cpp
     src/nat_target.cpp
     src/addr.hpp
+    src/helpers.hpp
     src/addr.cpp
     src/kernel_values.cpp
     )
@@ -56,6 +57,16 @@ target_compile_options(nftpp PRIVATE -Wall -Wextra)
 
 
 
+
+#---Documentation: cmake --build build --target docs  ->  build/docs/html/index.html---
+find_package(Doxygen QUIET)
+if(DOXYGEN_FOUND)
+    add_custom_target(docs
+        COMMAND ${DOXYGEN_EXECUTABLE} Doxyfile
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        COMMENT "Generating HTML documentation in build/docs/html"
+        VERBATIM)
+endif()
 
 if(NFTPP_BUILD_EXAMPLES)
     add_executable(broken_batch examples/broken_batch.cpp)

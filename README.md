@@ -125,7 +125,12 @@ marks that line, for example `expression #4 (limit)` with `<-- rejected`.
 ## Documentation
 
 - [docs/api/](docs/api/README.md): reference, one page per class
+- HTML reference of every class and function, from the header comments (needs
+  [Doxygen](https://www.doxygen.nl)): `cmake --build build --target docs`, then open
+  `build/docs/html/index.html`
 - [docs/guide.md](docs/guide.md): walk-through
+- [docs/concepts.md](docs/concepts.md): how nftables works: hooks, chains, conntrack, NAT,
+  transactions, and reading a rule's expressions
 - [examples/](examples/): small programs, built with `-DNFTPP_BUILD_EXAMPLES=ON`
 - [CHANGELOG.md](CHANGELOG.md)
 

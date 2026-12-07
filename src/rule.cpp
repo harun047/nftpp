@@ -269,8 +269,23 @@ namespace nftpp
 
     Rule &Rule::reject()
     {
+        // "port unreachable", as nft. The family-neutral ICMPX form only exists for inet
+        // (and bridge / netdev); ip and ip6 tables need the real ICMP codes.
+        constexpr uint8_t icmp_port_unreach = 3;  // ICMP_PORT_UNREACH, RFC 792
+        constexpr uint8_t icmp6_port_unreach = 4; // ICMP6_DST_UNREACH_NOPORT, RFC 4443
 
-        add(detail::make_reject(NFT_REJECT_ICMPX_UNREACH, NFT_REJECT_ICMPX_PORT_UNREACH));
+        switch (m_family)
+        {
+        case Family::Ip:
+            add(detail::make_reject(NFT_REJECT_ICMP_UNREACH, icmp_port_unreach));
+            break;
+        case Family::Ip6:
+            add(detail::make_reject(NFT_REJECT_ICMP_UNREACH, icmp6_port_unreach));
+            break;
+        default:
+            add(detail::make_reject(NFT_REJECT_ICMPX_UNREACH, NFT_REJECT_ICMPX_PORT_UNREACH));
+            break;
+        }
         return *this;
     }
 

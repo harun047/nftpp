@@ -266,7 +266,7 @@ namespace nftpp::detail
         Expr expr(e);
 
         nftnl_expr_set_u32(e, NFTNL_EXPR_REJECT_TYPE, type);
-        nftnl_expr_set_u32(e, NFTNL_EXPR_REJECT_CODE, code);
+        nftnl_expr_set_u8(e, NFTNL_EXPR_REJECT_CODE, code); // a 1-byte field: set_u32 left it unset
 
         return expr;
     }

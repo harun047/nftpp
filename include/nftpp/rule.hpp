@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+/// @file
+/// Rules: matches and an action, built one clause at a time.
+
 #pragma once
 #include <cstdint>
 #include <iosfwd>
@@ -16,6 +19,22 @@ namespace nftpp
 {
     class Batch;
 
+    /// One rule: matches, then an action, like a line of nft.
+    ///
+    /// Make one with Chain::rule(). Every method adds one clause and returns the rule, so a
+    /// rule reads as one chain of calls:
+    /// @code
+    /// // nft: tcp dport 22 ct state new limit rate over 10/minute drop
+    /// chain.rule().match_dport(22, L4Proto::TCP)
+    ///             .match_ct_state(CtState::New)
+    ///             .match_limit_over({.rate = 10, .per = Per::Minute})
+    ///             .drop();
+    /// @endcode
+    ///
+    /// Matches are ANDed, in the order you add them. Bad input throws `std::invalid_argument`
+    /// as soon as you add the clause, not when the rule is sent.
+    ///
+    /// Owns a libnftnl rule: it can be moved but not copied.
     class Rule
     {
     private:
@@ -49,7 +68,8 @@ namespace nftpp
         NatParams build_nat(const NatTarget &target, NatType type);
 
     public:
-        // normally made by Chain::rule(), which passes the table's name and family
+        /// Normally made by Chain::rule(), which passes the table's name and family.
+        /// @throws std::runtime_error  if libnftnl can't allocate the rule
         Rule(const std::string &table, const std::string &chain, Family family)
             : m_rule(nftnl_rule_alloc()), m_table(table), m_chain(chain), m_family(family)
         {
@@ -74,6 +94,7 @@ namespace nftpp
         Rule(const Rule &) = delete;
         Rule &operator=(const Rule &) = delete;
 
+        /// Moves the rule; `other` is left empty and must not be used.
         Rule(Rule &&other) noexcept
             : m_rule(other.m_rule),
               m_table(std::move(other.m_table)),
@@ -85,6 +106,7 @@ namespace nftpp
             other.m_handle.reset();
         }
 
+        /// Moves the rule; `other` is left empty and must not be used.
         Rule &operator=(Rule &&other) noexcept
         {
             if (this != &other)
@@ -105,111 +127,256 @@ namespace nftpp
             return *this;
         }
 
+        /// The underlying libnftnl rule, for expressions nftpp doesn't wrap.
+        /// Don't free it, and don't change its table or chain.
         nftnl_rule *native_handle() const { return m_rule; }
-        const std::string &table() const { return m_table; }
-        const std::string &chain() const { return m_chain; }
-        Family family() const { return m_family; } // the table's family
 
-        // The kernel's handle for this rule, which Batch::remove(rule) needs.
-        // EMPTY unless the rule's table was committed with Echo::Handles:
-        //     batch.commit(table, Echo::Handles);
-        // Cleared again when its table is replaced or removed, or its chain flushed or removed.
+        /// The name of the rule's table.
+        const std::string &table() const { return m_table; }
+
+        /// The name of the rule's chain.
+        const std::string &chain() const { return m_chain; }
+
+        /// The family of the rule's table.
+        Family family() const { return m_family; }
+
+        /// The kernel's handle for this rule, which Batch::remove(const Rule &) needs.
+        ///
+        /// @warning Empty unless the rule's table was sent with Echo::Handles:
+        ///          `batch.commit(table, Echo::Handles)`. Cleared again when its table is
+        ///          replaced or removed, or its chain flushed or removed.
         std::optional<uint64_t> handle() const { return m_handle; }
 
-        // The rule's expressions, as libnftnl prints them: the same format as
-        // `nft --debug=netlink`. For reading and comparing, not for parsing.
+        /// The rule's expressions, in the format of `nft --debug=netlink`.
+        ///
+        /// For reading and for comparing with nft, not for parsing. `std::cout << rule`
+        /// prints the same.
+        /// @throws std::runtime_error  if libnftnl can't print the rule
         std::string to_string() const;
 
-        // ---- interface matches ----
-        // "eth0" = exact match, "ppp*" = prefix match. Name must be 1-15 chars according to the #define IF_NAMESIZE 16 in net/if.h
+        /// @name Interfaces
+        /// @{
+
+        /// The interface the packet came in on, as nft's `iifname`.
+        /// @param ifname  `"eth0"` for that interface, `"ppp*"` for every name starting with `ppp`
+        /// @throws std::invalid_argument  if the name is empty or longer than 15 characters
         Rule &match_iifname(const std::string &ifname);
+
+        /// The interface the packet goes out on, as nft's `oifname`.
+        /// @param ifname  `"eth0"` for that interface, `"ppp*"` for every name starting with `ppp`
+        /// @throws std::invalid_argument  if the name is empty or longer than 15 characters
         Rule &match_oifname(const std::string &ifname);
 
-        // ---- conntrack matches ----
-        // matches if the given states are set or not, e.g. CtState::Established | CtState::Related, CtState::New, CtState::Invalid
-        Rule &match_ct_state(CtState state, BitMatch match = BitMatch::Any);
+        /// @}
 
-        // matches if the given status bits are set or not, e.g. CtStatus::DNAT, CtStatus::SNAT, CtStatus::Assured
-        Rule &match_ct_status(CtStatus status, BitMatch match = BitMatch::Any);
-        // which way THIS packet travels: Original (client->server) or Reply(server-client). See nftpp::CtDirection in nftpp/types.hpp
-        Rule &match_ct_direction(CtDirection direction);
+        /// @name Addresses
+        /// An address alone (`"10.0.0.1"`) matches exactly; with a prefix (`"10.0.0.0/8"`)
+        /// it matches the whole network. In an `inet` table, the rule then only applies to
+        /// packets of the address's family.
+        /// @{
 
-        // ---- rate limiting ----
-        // nft: limit rate 10/second         .match_limit({.rate = 10})
-        // matches while traffic stays under the limit
-        Rule &match_limit(const Limit &limit);
+        /// The source address, IPv4 or IPv6: `"10.0.0.0/8"`, `"fd00::/64"`.
+        /// @throws std::invalid_argument  if it isn't an address, or the prefix is too long
+        Rule &match_src_addr(const std::string &cidr);
 
-        // nft: limit rate over 10/minute    .match_limit_over({.rate = 10, .per = Per::Minute})
-        // matches the traffic above the limit
-        Rule &match_limit_over(const Limit &limit);
+        /// The destination address, IPv4 or IPv6: `"10.0.0.0/8"`, `"fd00::/64"`.
+        /// @throws std::invalid_argument  if it isn't an address, or the prefix is too long
+        Rule &match_dst_addr(const std::string &cidr);
 
-        // ---- packet mark ----
-        // default mask = exact match on the whole mark (read-only, so safe as a default)
-        Rule &match_mark(uint32_t mark, uint32_t mask = 0xffffffff);
-        // replaces the WHOLE mark
-        Rule &set_mark(uint32_t mark);
-        // changes only the masked bits, keeps the rest. mask required, must be non-zero.
-        Rule &set_mark_bits(uint32_t mark, uint32_t mask);
+        /// Like match_src_addr(), but the address must be IPv4.
+        /// @throws std::invalid_argument  if it isn't an IPv4 address or network
+        Rule &match_src_ip(const std::string &ip);
 
-        // ---- connection mark ----
-        Rule &match_ct_mark(uint32_t mark, uint32_t mask = 0xffffffff);
-        // replaces the WHOLE ct mark
-        Rule &set_ct_mark(uint32_t mark);
-        // changes only the masked bits of the ct mark, keeps the rest
-        Rule &set_ct_mark_bits(uint32_t mark, uint32_t mask);
+        /// Like match_dst_addr(), but the address must be IPv4.
+        /// @throws std::invalid_argument  if it isn't an IPv4 address or network
+        Rule &match_dst_ip(const std::string &ip);
 
-        // ---- connmark save / restore ----
-        // ct mark = packet mark
-        Rule &save_mark();
-        // packet mark = ct mark
-        Rule &restore_mark();
+        /// Like match_src_addr(), but the address must be IPv6.
+        /// @throws std::invalid_argument  if it isn't an IPv6 address or network
+        Rule &match_src_ip6(const std::string &ip6);
 
-        // ---- NAT ----
-        // Source NAT to the outgoing interface's address (nat chain, postrouting).
-        //
-        //   rule.masquerade();                                   // nft: masquerade
-        //   rule.masquerade(":1024-65535 fully-random");         // nft: masquerade to :1024-65535 fully-random
-        //   rule.masquerade({.ports = PortRange{1024, 65535}, .flags = NatFlag::FullyRandom});
-        Rule &masquerade();
-        Rule &masquerade(std::string_view spec);
-        Rule &masquerade(const MasqOptions &options);
+        /// Like match_dst_addr(), but the address must be IPv6.
+        /// @throws std::invalid_argument  if it isn't an IPv6 address or network
+        Rule &match_dst_ip6(const std::string &ip6);
 
-        // Rewrite the destination of new connections (nat chain, usually prerouting
-        // or output). Both forms take the same targets; see NatTarget in types.hpp.
-        //
-        //   rule.dnat("10.0.0.5:8080");                                    // nft-style string
-        //   rule.dnat({.addr_min = "10.0.0.5", .ports = PortRange{8080}}); // struct
-        //
-        // The string form calls NatTarget::parse(); the struct form calls validate().
-        // Both throw std::invalid_argument / std::runtime_error on a bad target.
-        Rule &dnat(std::string_view spec);
-        Rule &dnat(const NatTarget &target);
-        Rule &snat(std::string_view spec);
-        Rule &snat(const NatTarget &target);
-        Rule &accept();
-        Rule &reject();
-        Rule &drop();
+        /// @}
 
-        Rule &reject_tcp_reset();
+        /// @name Protocols and ports
+        /// @{
 
+        /// The transport protocol, as nft's `meta l4proto tcp`.
         Rule &match_proto(L4Proto proto);
 
-        // ---- addresses ----
-        // "10.0.0.1", "10.0.0.0/8", "fd00::1", "fd00::/64". No prefix = exact match.
-        // The _ip / _ip6 forms throw if the address is the other family;
-        // the _addr forms take either.
-        Rule &match_src_ip(const std::string &ip);
-        Rule &match_dst_ip(const std::string &ip);
-        Rule &match_src_ip6(const std::string &ip6);
-        Rule &match_dst_ip6(const std::string &ip6);
+        /// The destination port, as nft's `tcp dport 22`. Also matches the protocol.
+        /// @throws std::invalid_argument  if the port is 0
         Rule &match_dport(uint16_t dport, L4Proto proto);
+
+        /// A destination port range, as nft's `tcp dport 8000-8100`. Also matches the protocol.
+        /// @throws std::invalid_argument  if `lo > hi`
         Rule &match_dport_range(uint16_t lo, uint16_t hi, L4Proto proto);
 
-        Rule &match_src_addr(const std::string &cidr);
-        Rule &match_dst_addr(const std::string &cidr);
+        /// @}
+
+        /// @name Connection tracking
+        /// @{
+
+        /// The connection's state, as nft's `ct state established,related`.
+        ///
+        /// @param state  one or more states: `CtState::Established | CtState::Related`
+        /// @param match  BitMatch::Any (the default) matches any of them, BitMatch::None none
+        ///               of them. BitMatch::All only makes sense for one state: a packet is
+        ///               in exactly one.
+        /// @throws std::invalid_argument  if `state` is empty, or All is used with several states
+        Rule &match_ct_state(CtState state, BitMatch match = BitMatch::Any);
+
+        /// The connection's status bits, as nft's `ct status dnat`.
+        ///
+        /// @param status  one or more bits: `CtStatus::SNAT | CtStatus::DNAT`
+        /// @param match   BitMatch::Any (the default), BitMatch::All or BitMatch::None
+        /// @throws std::invalid_argument  if `status` is empty
+        Rule &match_ct_status(CtStatus status, BitMatch match = BitMatch::Any);
+
+        /// Which way this packet travels, as nft's `ct direction original`.
+        Rule &match_ct_direction(CtDirection direction);
+
+        /// @}
+
+        /// @name Rate limits
+        /// @{
+
+        /// Matches while traffic stays under the limit, as nft's `limit rate 10/second`.
+        /// @code
+        /// rule.match_limit({.rate = 10}).accept();
+        /// @endcode
+        /// @throws std::invalid_argument  if the rate is 0
+        Rule &match_limit(const Limit &limit);
+
+        /// Matches the traffic above the limit, as nft's `limit rate over 10/minute`.
+        /// @code
+        /// rule.match_limit_over({.rate = 10, .per = Per::Minute}).drop();
+        /// @endcode
+        /// @throws std::invalid_argument  if the rate is 0
+        Rule &match_limit_over(const Limit &limit);
+
+        /// @}
+
+        /// @name Packet mark
+        /// The mark is a 32-bit number on each packet, for policy routing and later rules.
+        /// The `mask` selects which bits count.
+        /// @{
+
+        /// The packet's mark, as nft's `meta mark 0x10` or `meta mark and 0xff == 0x10`.
+        /// @param mark  the value the masked bits must have
+        /// @param mask  the bits to compare; the default compares the whole mark
+        /// @throws std::invalid_argument  if `mask` is 0, or `mark` has bits outside it
+        Rule &match_mark(uint32_t mark, uint32_t mask = 0xffffffff);
+
+        /// Sets the **whole** mark, as nft's `meta mark set 0x10`.
+        Rule &set_mark(uint32_t mark);
+
+        /// Sets only the masked bits of the mark and keeps the rest.
+        /// @throws std::invalid_argument  if `mask` is 0, or `mark` has bits outside it
+        Rule &set_mark_bits(uint32_t mark, uint32_t mask);
+
+        /// @}
+
+        /// @name Connection mark
+        /// Like the packet mark, but stored on the connection, so every packet of the
+        /// connection sees it.
+        /// @{
+
+        /// The connection's mark, as nft's `ct mark 0x10`.
+        /// @param mark  the value the masked bits must have
+        /// @param mask  the bits to compare; the default compares the whole mark
+        /// @throws std::invalid_argument  if `mask` is 0, or `mark` has bits outside it
+        Rule &match_ct_mark(uint32_t mark, uint32_t mask = 0xffffffff);
+
+        /// Sets the **whole** connection mark, as nft's `ct mark set 0x10`.
+        Rule &set_ct_mark(uint32_t mark);
+
+        /// Sets only the masked bits of the connection mark and keeps the rest.
+        /// @throws std::invalid_argument  if `mask` is 0, or `mark` has bits outside it
+        Rule &set_ct_mark_bits(uint32_t mark, uint32_t mask);
+
+        /// Copies the packet mark to the connection, as nft's `ct mark set meta mark`.
+        Rule &save_mark();
+
+        /// Copies the connection mark to the packet, as nft's `meta mark set ct mark`.
+        Rule &restore_mark();
+
+        /// @}
+
+        /// @name NAT
+        /// Only in a ChainType::Nat chain. In an `inet` table, a target with an address only
+        /// applies to connections of that address's family.
+        /// @{
+
+        /// Rewrites the destination of new connections, as nft's `dnat to 10.0.0.5:8080`.
+        ///
+        /// Use it in Hook::Prerouting or Hook::Output.
+        /// @param spec  the text after nft's `dnat to`; see NatTarget::parse()
+        /// @throws std::invalid_argument  a bad target, or an address of the wrong family for
+        ///                                the table (IPv6 in an `ip` table, IPv4 in `ip6`)
+        Rule &dnat(std::string_view spec);
+
+        /// Rewrites the destination of new connections.
+        /// @code
+        /// rule.dnat({.addr_min = "10.0.0.5", .ports = PortRange{8080}});
+        /// @endcode
+        /// @throws std::invalid_argument  as dnat(std::string_view)
+        Rule &dnat(const NatTarget &target);
+
+        /// Rewrites the source of new connections, as nft's `snat to 203.0.113.1`.
+        ///
+        /// Use it in Hook::Postrouting or Hook::Input.
+        /// @param spec  the text after nft's `snat to`; see NatTarget::parse()
+        /// @throws std::invalid_argument  as dnat(std::string_view)
+        Rule &snat(std::string_view spec);
+
+        /// Rewrites the source of new connections.
+        /// @throws std::invalid_argument  as dnat(std::string_view)
+        Rule &snat(const NatTarget &target);
+
+        /// Source NAT to the outgoing interface's address, as nft's `masquerade`.
+        ///
+        /// Use it in Hook::Postrouting, for interfaces whose address changes (DHCP, PPP).
+        Rule &masquerade();
+
+        /// Masquerade with ports or flags, as nft's `masquerade to :1024-65535 fully-random`.
+        /// @param spec  the text after nft's `masquerade`; see MasqOptions::parse()
+        /// @throws std::invalid_argument  a bad port or flag, or an address
+        Rule &masquerade(std::string_view spec);
+
+        /// Masquerade with ports or flags.
+        /// @code
+        /// rule.masquerade({.ports = PortRange{1024, 65535}, .flags = NatFlag::FullyRandom});
+        /// @endcode
+        /// @throws std::invalid_argument  a bad port range, or Random with FullyRandom
+        Rule &masquerade(const MasqOptions &options);
+
+        /// @}
+
+        /// @name Verdicts
+        /// What happens to a matching packet. A verdict ends the rule.
+        /// @{
+
+        /// Lets the packet through, as nft's `accept`.
+        Rule &accept();
+
+        /// Discards the packet silently, as nft's `drop`.
+        Rule &drop();
+
+        /// Discards the packet and tells the sender (ICMP port unreachable), as nft's `reject`.
+        Rule &reject();
+
+        /// Discards the packet and answers with a TCP reset, as nft's
+        /// `reject with tcp reset`. Only for TCP: match it first, e.g. with match_dport().
+        Rule &reject_tcp_reset();
+
+        /// @}
     };
 
-    // std::cout << rule;  prints rule.to_string()
+    /// Prints rule.to_string().
     std::ostream &operator<<(std::ostream &os, const Rule &rule);
 
 }

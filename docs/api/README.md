@@ -1,6 +1,7 @@
 # nftpp API reference
 
-One page per part of the library. For a walk-through, see [../guide.md](../guide.md).
+One page per part of the library. For a walk-through, see [../guide.md](../guide.md); for how
+nftables itself works, see [../concepts.md](../concepts.md).
 
 > These pages were written by Claude, Anthropic's AI assistant, from the nftpp source code.
 

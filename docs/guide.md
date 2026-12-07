@@ -19,7 +19,7 @@ A regular chain: no `make_base()`, so packets only reach it through a `jump` fro
 nftpp::Chain &from_wan = fw.chain("from_wan");
 ```
 
-nftpp has no `jump` yet. New to base vs regular chains? See
+nftpp has no `jump` yet. New to base and regular chains? See
 [concepts.md](concepts.md#base-chains-and-regular-chains). Every chain setting is listed in
 [api/chain.md](api/chain.md).
 

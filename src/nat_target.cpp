@@ -8,13 +8,16 @@
 #include <string_view>
 
 #include <linux/netfilter.h>
-#include "nftpp/helpers.hpp"
+#include "helpers.hpp"
 #include "addr.hpp"
 
 #include "nftpp/rule.hpp"
 
 namespace nftpp
 {
+    using detail::parse_num;
+    using detail::split;
+    using detail::trim;
 
     namespace
     {

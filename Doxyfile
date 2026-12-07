@@ -1,0 +1,42 @@
+# Doxygen configuration for nftpp. Only settings that differ from Doxygen's defaults.
+# Run from the repository root:   doxygen
+# or through CMake:                cmake --build build --target docs
+# All settings, explained:         doxygen -g /tmp/Doxyfile.full
+
+PROJECT_NAME           = nftpp
+PROJECT_NUMBER         = 0.1.0
+PROJECT_BRIEF          = "nftables firewalls and NAT from C++20"
+
+# what to read: the public headers, and the Markdown pages
+INPUT                  = README.md CHANGELOG.md docs/guide.md docs/concepts.md docs/api include/nftpp
+FILE_PATTERNS          = *.hpp *.md
+USE_MDFILE_AS_MAINPAGE = README.md
+# heading anchors as GitHub makes them, so README links like #errors-throw work in both
+MARKDOWN_ID_STYLE      = GITHUB
+
+# where to write: build/docs/html/index.html
+OUTPUT_DIRECTORY       = build/docs
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+
+# only what has a /// comment; WARN_IF_UNDOCUMENTED below lists what lacks one
+EXTRACT_ALL            = NO
+# not the implementation details: the detail namespace, and Expr (used inside Rule only)
+EXCLUDE_SYMBOLS        = nftpp::detail nftpp::detail::*
+EXCLUDE                = include/nftpp/expr.hpp
+
+# the first sentence of a /// comment is its short description
+JAVADOC_AUTOBRIEF      = YES
+# don't show "include/nftpp/..." as the full path of a header
+STRIP_FROM_PATH        = include .
+STRIP_FROM_INC_PATH    = include
+
+# nicer HTML: a navigation tree on the left, light/dark following the system
+GENERATE_TREEVIEW      = YES
+HTML_COLORSTYLE        = AUTO_LIGHT
+
+# only print problems, not progress
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+# a @param or @throws that names something wrong is an error
+WARN_IF_DOC_ERROR      = YES
