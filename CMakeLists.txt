@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #-----------------------
 option(NFTPP_ENABLE_SANITIZERS "Build with AddressSanitizer + UBSan" OFF)
 option(NFTPP_BUILD_EXAMPLES "Build programs in examples/" OFF)
+option(NFTPP_BUILD_TESTS "Build the tests in tests/ (needs GoogleTest, or downloads it)" OFF)
 
 
 #Dependencies
@@ -78,4 +79,9 @@ if(NFTPP_BUILD_EXAMPLES)
     add_executable(port_only examples/port_only.cpp)
     target_link_libraries(port_only PRIVATE nftpp)
 
+endif()
+
+if(NFTPP_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()

@@ -53,8 +53,12 @@ namespace nftpp
 
         if (ifname.back() == '*') // "ppp*" -> prefix match, no NULL TERMINATOR
             add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, ifname.data(), ifname.size() - 1));
-        else // exact match, include NULL TERMINATOR
-            add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, ifname.c_str(), ifname.size() + 1));
+        else // exact match: the whole name buffer, zero padded, as nft
+        {
+            char name[IFNAMSIZ] = {};
+            ifname.copy(name, ifname.size());
+            add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, name, sizeof(name)));
+        }
 
         return *this;
     }
@@ -76,18 +80,18 @@ namespace nftpp
 
         uint32_t xor_val = 0;
         uint32_t zero = 0;
-        add(detail::make_bitwise(sreg, NFT_REG_2, &mask, &xor_val, sizeof(mask)));
+        add(detail::make_bitwise(sreg, sreg, &mask, &xor_val, sizeof(mask))); // in place, as nft
 
         switch (match)
         {
         case BitMatch::Any: // at least one masked bit set
-            add(detail::make_cmp(NFT_REG_2, NFT_CMP_NEQ, &zero, sizeof(zero)));
+            add(detail::make_cmp(sreg, NFT_CMP_NEQ, &zero, sizeof(zero)));
             break;
         case BitMatch::All: // every masked bit set
-            add(detail::make_cmp(NFT_REG_2, NFT_CMP_EQ, &mask, sizeof(mask)));
+            add(detail::make_cmp(sreg, NFT_CMP_EQ, &mask, sizeof(mask)));
             break;
         case BitMatch::None: // no masked bit set
-            add(detail::make_cmp(NFT_REG_2, NFT_CMP_EQ, &zero, sizeof(zero)));
+            add(detail::make_cmp(sreg, NFT_CMP_EQ, &zero, sizeof(zero)));
             break;
         }
     }
@@ -356,18 +360,37 @@ namespace nftpp
         for (uint32_t i = 0; i < len; ++i)
             target[i] = a.bytes[i] & mask[i]; // clear the host bits: 10.1.2.3/8 matches 10.0.0.0/8
 
-        const uint8_t nfproto = a.family;
-        add(detail::make_meta_load(NFT_META_NFPROTO, NFT_REG_1));
-        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &nfproto, sizeof(nfproto)));
+        // An ip or ip6 table only sees packets of its own family: an address of the other
+        // family can never match, and the family check is redundant
+        const bool one_family = m_family == Family::Ip || m_family == Family::Ip6;
+        if (one_family && static_cast<uint8_t>(m_family) != a.family)
+            throw std::invalid_argument("'" + cidr + "' is an " + (a.family == NFPROTO_IPV4 ? "IPv4" : "IPv6") +
+                                        " address, but the table is " + (m_family == Family::Ip ? "ip" : "ip6") +
+                                        ": it can never match. Use an inet table for both");
 
-        if (c.prefix == 0) // 0.0.0.0/0 or ::/0: any address of this family, the family check is enough
+        if (!one_family) // inet: only packets of the address's family
+        {
+            const uint8_t nfproto = a.family;
+            add(detail::make_meta_load(NFT_META_NFPROTO, NFT_REG_1));
+            add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &nfproto, sizeof(nfproto)));
+        }
+
+        if (c.prefix == 0) // 0.0.0.0/0 or ::/0: any address of this family
             return *this;
 
-        add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER,
-                                 addr_offset(a.family, field == AddrField::Src), len, NFT_REG_1));
-        if (c.prefix < len * 8) // full-length prefix: the AND changes nothing, skip it
+        const uint32_t offset = addr_offset(a.family, field == AddrField::Src);
+        if (c.prefix % 8 == 0) // whole bytes: load and compare just those, as nft
+        {
+            const uint32_t bytes = c.prefix / 8;
+            add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER, offset, bytes, NFT_REG_1));
+            add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, target.data(), bytes));
+        }
+        else // load the address, keep the prefix bits, compare
+        {
+            add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER, offset, len, NFT_REG_1));
             add(detail::make_bitwise(NFT_REG_1, NFT_REG_1, mask.data(), zero.data(), len));
-        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, target.data(), len));
+            add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, target.data(), len));
+        }
 
         return *this;
     }
@@ -419,15 +442,20 @@ namespace nftpp
 
         if (t.ports)
         {
+            // registers 1 and 2 hold the addresses (16 bytes each for IPv6); without an
+            // address, the ports go there, as nft does
+            const uint32_t lo_reg = t.addr_min ? NFT_REG32_08 : NFT_REG_1;
+            const uint32_t hi_reg = t.addr_min ? NFT_REG32_09 : NFT_REG_2;
+
             uint16_t port = htons(t.ports->min);
-            add(detail::make_immediate_data(NFT_REG32_08, &port, 2));
-            p.port = RegRange{NFT_REG32_08, std::nullopt};
+            add(detail::make_immediate_data(lo_reg, &port, 2));
+            p.port = RegRange{lo_reg, std::nullopt};
 
             if (t.ports->max != t.ports->min)
             {
                 port = htons(t.ports->max);
-                add(detail::make_immediate_data(NFT_REG32_09, &port, 2));
-                p.port->max = NFT_REG32_09;
+                add(detail::make_immediate_data(hi_reg, &port, 2));
+                p.port->max = hi_reg;
             }
         }
 

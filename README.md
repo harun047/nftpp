@@ -88,7 +88,7 @@ Methods throw instead of returning error codes:
 
 | Exception | When |
 |---|---|
-| `std::invalid_argument` | bad input, while you build the rule: a bad address or prefix, port 0, a backwards range, an empty interface name, a mark with bits outside its mask, an IPv6 NAT target in an `ip` table |
+| `std::invalid_argument` | bad input, while you build the rule: a bad address or prefix, port 0, a backwards range, an empty interface name, a mark with bits outside its mask, an IPv6 address in an `ip` table |
 | `std::runtime_error` | libnftnl could not allocate an object |
 | `nftpp::BatchError` | the kernel rejected the batch; nothing was applied. `failures()` lists every rejected table, chain and rule |
 | `std::system_error` | `Batch::commit()` could not send the batch (socket errors, a batch too large for the send buffer) |
@@ -154,6 +154,29 @@ your real firewall, run them in a throwaway network namespace:
 ```sh
 unshare -rn sh -c './build/basic_firewall && nft list ruleset'
 ```
+
+### Tests
+
+```sh
+cmake -S . -B build -DNFTPP_BUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build
+```
+
+For each rule method, the test checks nftpp's expressions against nft's own output for the
+same rule, recorded with `nft --debug=netlink`. For example:
+
+```sh
+nft --debug=netlink add rule inet t c tcp dport 22 accept
+```
+
+Register numbers are normalized before comparing; nothing else is. Where nft is available,
+an oracle test re-runs nft and checks that the recorded output still matches. The other tests
+check that bad input throws, and run commits, replaces and removals against the real kernel.
+The kernel tests run in a private network namespace and never touch your firewall. Without
+user namespaces or `nft`, those tests are skipped. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The test suite was written with [Claude](https://claude.com/claude-code) (Anthropic).
 
 ## Using it in your project
 

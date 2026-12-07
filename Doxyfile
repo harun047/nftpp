@@ -8,7 +8,7 @@ PROJECT_NUMBER         = 0.1.0
 PROJECT_BRIEF          = "nftables firewalls and NAT from C++20"
 
 # what to read: the public headers, and the Markdown pages
-INPUT                  = README.md CHANGELOG.md docs/guide.md docs/concepts.md docs/api include/nftpp
+INPUT                  = README.md CHANGELOG.md CONTRIBUTING.md docs/guide.md docs/concepts.md docs/api include/nftpp
 FILE_PATTERNS          = *.hpp *.md
 USE_MDFILE_AS_MAINPAGE = README.md
 # heading anchors as GitHub makes them, so README links like #errors-throw work in both

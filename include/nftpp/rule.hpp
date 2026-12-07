@@ -176,11 +176,13 @@ namespace nftpp
         /// @{
 
         /// The source address, IPv4 or IPv6: `"10.0.0.0/8"`, `"fd00::/64"`.
-        /// @throws std::invalid_argument  if it isn't an address, or the prefix is too long
+        /// @throws std::invalid_argument  if it isn't an address, the prefix is too long, or the
+        ///                                table can't have that family (IPv6 in an `ip` table)
         Rule &match_src_addr(const std::string &cidr);
 
         /// The destination address, IPv4 or IPv6: `"10.0.0.0/8"`, `"fd00::/64"`.
-        /// @throws std::invalid_argument  if it isn't an address, or the prefix is too long
+        /// @throws std::invalid_argument  if it isn't an address, the prefix is too long, or the
+        ///                                table can't have that family (IPv4 in an `ip6` table)
         Rule &match_dst_addr(const std::string &cidr);
 
         /// Like match_src_addr(), but the address must be IPv4.

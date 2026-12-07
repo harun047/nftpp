@@ -55,6 +55,12 @@ Until 1.0.0, minor versions may contain breaking API changes.
   expected, or a plain number, is a compile error.
 - Examples: `examples/basic_firewall.cpp`; build with `-DNFTPP_BUILD_EXAMPLES=ON`.
 
+- Tests (`-DNFTPP_BUILD_TESTS=ON`): every rule method compared with nft's own output,
+  input validation, and `Batch` against the kernel in a private network namespace.
+- Rules generate the same expressions as nft: whole-byte prefixes load only those bytes,
+  `ip` and `ip6` tables skip the redundant family check, and an address of the other
+  family in an `ip` or `ip6` table throws `std::invalid_argument` (it can never match).
+
 ### Known limitations
 
 - Hooks cover the `ip`, `ip6` and `inet` families only; `arp`, `bridge` and `netdev`

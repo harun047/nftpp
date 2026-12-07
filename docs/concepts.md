@@ -63,7 +63,7 @@ input.rule().match_src_addr("10.0.0.0/8").accept();   // only IPv4 packets
 input.rule().match_src_addr("fd00::/64").accept();    // only IPv6 packets
 ```
 
-An address that can never match its table, such as an IPv6 NAT target in an `ip` table,
+An address that can never match its table, such as an IPv6 address in an `ip` table,
 throws `std::invalid_argument` while you build the rule.
 
 ## Base chains and regular chains
