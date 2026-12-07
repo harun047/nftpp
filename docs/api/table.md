@@ -43,14 +43,3 @@ enum class Family : uint8_t { Ip, Ip6, Inet, Arp, Bridge, Netdev };
 
 `chain()` always adds a new `Chain` object. Calling it twice with the same name gives two
 objects for one kernel chain; keep the reference from the first call instead.
-
-## Firewall
-
-`#include <nftpp/firewall.hpp>`
-
-A thin owner of one table.
-
-```cpp
-Firewall fw("fw", Family::Inet);   // or Firewall(Table{...})
-Table &t = fw.table();
-```

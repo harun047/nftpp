@@ -11,4 +11,3 @@
 #include "nftpp/chain.hpp"
 #include "nftpp/table.hpp"
 #include "nftpp/batch.hpp"
-#include "nftpp/firewall.hpp"

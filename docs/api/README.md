@@ -10,7 +10,7 @@ One page per part of the library. For a walk-through, see [../guide.md](../guide
 
 | Page | Header | Contents |
 |---|---|---|
-| [table.md](table.md) | `nftpp/table.hpp` | `Table`, `Family`, `Firewall` |
+| [table.md](table.md) | `nftpp/table.hpp` | `Table`, `Family` |
 | [chain.md](chain.md) | `nftpp/chain.hpp` | `Chain`, `BaseConfig`, `ChainType`, `Hook`, `Priority`, `Policy` |
 | [rule.md](rule.md) | `nftpp/rule.hpp` | matches and actions on a `Rule` |
 | [nat.md](nat.md) | `nftpp/rule.hpp`, `nftpp/types.hpp` | `dnat`, `snat`, `masquerade`, `NatTarget`, `NatFlag` |

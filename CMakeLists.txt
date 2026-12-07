@@ -21,10 +21,7 @@ pkg_check_modules(LIBMNL REQUIRED IMPORTED_TARGET libmnl)
 #---Library---
 add_library(nftpp
     src/expr_builders.hpp
-    src/table.cpp
     src/rule.cpp
-    src/chain.cpp
-    src/firewall.cpp
     src/batch.cpp
     src/expr.cpp
     src/attr_walk.hpp
