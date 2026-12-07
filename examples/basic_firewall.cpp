@@ -26,23 +26,20 @@
 #include "nftpp/batch.hpp"
 #include "nftpp/table.hpp"
 
-// after the nftpp headers (see docs/batch-errors-plan.md, "Include order")
-#include <linux/netfilter.h>
-
 int main()
 {
-    nftpp::Table t("demo", NFPROTO_IPV4);
+    nftpp::Table t("demo", nftpp::Family::Ip);
 
     nftpp::Chain &input = t.chain("input");
-    input.make_base({"filter", NF_INET_LOCAL_IN, 0, NF_DROP});
+    input.make_base({nftpp::ChainType::Filter, nftpp::Hook::Input, nftpp::Priority::Filter, nftpp::Policy::Drop});
 
-    input.rule().match_ct_state(nftpp::CT_STATE_ESTABLISHED | nftpp::CT_STATE_RELATED).accept();
-    input.rule().match_ct_state(nftpp::CT_STATE_INVALID).drop();
+    input.rule().match_ct_state(nftpp::CtState::Established | nftpp::CtState::Related).accept();
+    input.rule().match_ct_state(nftpp::CtState::Invalid).drop();
     input.rule().match_iifname("lo").accept();
     input.rule().match_dport(22, nftpp::L4Proto::TCP).accept();
 
     nftpp::Chain &post = t.chain("postrouting");
-    post.make_base({"nat", NF_INET_POST_ROUTING, 100, std::nullopt});
+    post.make_base({nftpp::ChainType::Nat, nftpp::Hook::Postrouting, nftpp::Priority::SrcNat, std::nullopt});
     post.rule().match_oifname("eth*").masquerade();
 
     try

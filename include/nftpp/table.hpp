@@ -16,20 +16,20 @@ namespace nftpp
 
     private:
         nftnl_table *m_table;
-        uint32_t m_family;
+        Family m_family;
         std::string m_name;
         std::deque<Chain> m_chains;
 
     public:
-        Table(const std::string &name, uint32_t family)
-            : m_table(nftnl_table_alloc()), m_name(name), m_family(family)
+        Table(const std::string &name, Family family)
+            : m_table(nftnl_table_alloc()), m_family(family), m_name(name)
         {
             if (!m_table)
             {
                 throw std::runtime_error("nftnl_table_alloc() failed! Could not init m_table.");
             }
 
-            nftnl_table_set_u32(m_table, NFTNL_TABLE_FAMILY, m_family);
+            nftnl_table_set_u32(m_table, NFTNL_TABLE_FAMILY, static_cast<uint32_t>(m_family));
             nftnl_table_set_str(m_table, NFTNL_TABLE_NAME, m_name.c_str());
         }
 
@@ -55,7 +55,8 @@ namespace nftpp
         {
             if (this != &other)
             {
-                nftnl_table_free(m_table);
+                if (m_table != nullptr) // nullptr after being moved from
+                    nftnl_table_free(m_table);
                 m_table = other.m_table;
                 m_name = std::move(other.m_name);
                 m_family = other.m_family;
@@ -67,7 +68,7 @@ namespace nftpp
             return *this;
         }
 
-        const uint32_t family() const { return m_family; }
+        Family family() const { return m_family; }
 
         nftnl_table *native_handle() const { return m_table; }
 

@@ -12,27 +12,43 @@ Until 1.0.0, minor versions may contain breaking API changes.
 
 - `Table`, `Chain` and `Rule` as RAII wrappers over libnftnl objects; every object
   exposes its libnftnl handle via `native_handle()`.
-- Base chains via `Chain::make_base()` (type, hook, priority, optional policy).
+- `#include <nftpp/nftpp.hpp>` to get the whole library in one include.
+- Tables by family: `Table("demo", Family::Ip)`; also `Ip6`, `Inet`, `Arp`, `Bridge`, `Netdev`.
+- Base chains via `Chain::make_base()`:
+  `make_base({ChainType::Filter, Hook::Input, Priority::Filter, Policy::Drop})`.
+  `Priority` holds nft's named priorities as plain numbers, so `Priority::Filter + 10` works.
 - `Table::chain()` and `Chain::rule()` to build a ruleset in place.
 - `Batch::commit()`: sends a whole table (chains and rules) to the kernel as one
   atomic transaction.
 - Rule matches:
   - interfaces: `match_iifname`, `match_oifname` (exact, or prefix with trailing `*`)
-  - addresses: `match_src_ip`, `match_dst_ip`, `match_src_ip6`, `match_dst_ip6`,
-    `match_src_addr`, `match_dst_addr` (CIDR)
+  - addresses: `match_src_ip`, `match_dst_ip` (IPv4 only), `match_src_ip6`, `match_dst_ip6`
+    (IPv6 only), `match_src_addr`, `match_dst_addr` (either); all take an address or CIDR
   - transport: `match_proto`, `match_dport`, `match_dport_range`
   - conntrack: `match_ct_state`, `match_ct_status`, `match_ct_direction`, `match_ct_mark`
   - marks: `match_mark`
   - rate limiting: `match_rate_limit`
-- Rule actions: `accept`, `drop`, `reject`, `reject_tcp_reset`, `masquerade`,
-  `set_mark`, `set_mark_bits`, `set_ct_mark`, `set_ct_mark_bits`, `save_mark`,
-  `restore_mark`.
+- Rule actions: `accept`, `drop`, `reject`, `reject_tcp_reset`, `set_mark`, `set_mark_bits`,
+  `set_ct_mark`, `set_ct_mark_bits`, `save_mark`, `restore_mark`.
+- NAT:
+  - `dnat` and `snat`, from an nft-style string (`rule.dnat("10.0.0.5:8080")`) or a
+    `NatTarget` struct; addresses and ports can be single values or ranges, IPv4 or IPv6
+  - `NatTarget::parse()` and `NatTarget::validate()` to check a target before using it
+  - `masquerade`, with an optional port range
+  - options as `NatFlag::Persistent`, `NatFlag::Random`, `NatFlag::FullyRandom`
+- Typed constants: conntrack states and status bits are `CtState` and `CtStatus`, and NAT
+  options are `NatFlag`. Combine them with `|`
+  (`CtState::Established | CtState::Related`). Passing one kind where another is
+  expected, or a plain number, is a compile error.
 - Examples: `examples/basic_firewall.cpp`; build with `-DNFTPP_BUILD_EXAMPLES=ON`.
 
 ### Known limitations
 
-- DNAT and SNAT are not implemented yet.
-- `Batch::commit()` does not yet report kernel errors (in progress; it will throw
-  `BatchError` listing every rejected table, chain and rule).
-- Kernel headers such as `<linux/netfilter.h>` must be included *after* nftpp headers,
-  or glibc and kernel definitions clash.
+- `Batch::commit()` does not throw when the kernel rejects the batch yet. It prints the
+  rejected table, chain or rule and the kernel's message to standard output, then
+  returns normally. (In progress: it will throw `BatchError`.)
+- Hooks cover the `ip`, `ip6` and `inet` families only; `arp`, `bridge` and `netdev`
+  base chains are not supported yet.
+- nftpp no longer needs any kernel headers in your code. If you include one yourself,
+  such as `<linux/netfilter.h>`, include it *after* the nftpp headers, or glibc and
+  kernel definitions clash.

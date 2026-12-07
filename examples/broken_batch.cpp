@@ -19,19 +19,15 @@
 #include "nftpp/batch.hpp"
 #include "nftpp/table.hpp"
 
-// after nftpp headers: they pull in glibc <netinet/in.h>, which must come before
-// the kernel's <linux/in.h> or the two clash
-#include <linux/netfilter.h>
-
 int main()
 {
-    nftpp::Table t("t", NFPROTO_IPV4);
+    nftpp::Table t("t", nftpp::Family::Ip);
 
     nftpp::Chain &good = t.chain("good");
     good.rule().accept();
 
     nftpp::Chain &bad = t.chain("bad");
-    bad.make_base({"nat", NF_INET_FORWARD, 0, std::nullopt});
+    bad.make_base({nftpp::ChainType::Nat, nftpp::Hook::Forward, 0, std::nullopt});
     bad.rule().accept();
     bad.rule().drop();
 

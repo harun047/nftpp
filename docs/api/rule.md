@@ -1,0 +1,132 @@
+# Rule
+
+`#include <nftpp/rule.hpp>`
+
+Get a rule with `chain.rule()`. A rule is a list of matches followed by an action. All matches
+must be true for the action to run. Every method returns `Rule &`, so calls chain:
+
+```cpp
+input.rule().match_iifname("eth0").match_dport(22, L4Proto::TCP).accept();
+```
+
+All errors below are `std::invalid_argument`, thrown when the rule is built.
+
+## Interfaces
+
+```cpp
+Rule &match_iifname(const std::string &ifname);   // interface the packet came in on
+Rule &match_oifname(const std::string &ifname);   // interface it will leave through
+```
+
+`"eth0"` matches exactly. A trailing `*` matches a prefix: `"ppp*"` matches `ppp0`, `ppp1`, and so on.
+Throws if the name is empty or longer than 15 characters.
+
+## Addresses
+
+```cpp
+Rule &match_src_addr(const std::string &cidr);   // IPv4 or IPv6
+Rule &match_dst_addr(const std::string &cidr);
+Rule &match_src_ip(const std::string &ip);       // IPv4 only
+Rule &match_dst_ip(const std::string &ip);
+Rule &match_src_ip6(const std::string &ip6);     // IPv6 only
+Rule &match_dst_ip6(const std::string &ip6);
+```
+
+Each takes an address (`"10.0.0.1"`, `"fd00::1"`) or a network (`"10.0.0.0/8"`, `"fd00::/64"`).
+
+- Host bits are ignored: `"10.1.2.3/8"` matches the same packets as `"10.0.0.0/8"`.
+- A rule with an IPv4 address only matches IPv4 packets, and an IPv6 address only IPv6 packets.
+  So `"0.0.0.0/0"` means "any IPv4 packet", which is useful in an `inet` table.
+- Throws on a bad address, on a prefix over 32 (IPv4) or 128 (IPv6), or when an `_ip` / `_ip6`
+  function gets the other family.
+
+## Ports and protocol
+
+```cpp
+Rule &match_proto(L4Proto proto);
+Rule &match_dport(uint16_t dport, L4Proto proto);
+Rule &match_dport_range(uint16_t lo, uint16_t hi, L4Proto proto);   // lo..hi, inclusive
+```
+
+`match_dport*` also match the protocol, because a port means nothing without one.
+`L4Proto` is `TCP`, `UDP`, `DCCP`, `SCTP` or `UDPLITE` (see [types.md](types.md#l4proto)).
+Throws on port 0 or on `lo > hi`.
+
+## Connection tracking
+
+```cpp
+Rule &match_ct_state(CtState state, BitMatch match = BitMatch::Any);
+Rule &match_ct_status(CtStatus status, BitMatch match = BitMatch::Any);
+Rule &match_ct_direction(CtDirection direction);
+Rule &match_ct_mark(uint32_t mark, uint32_t mask = 0xffffffff);
+```
+
+```cpp
+rule.match_ct_state(CtState::Established | CtState::Related).accept();
+rule.match_ct_state(CtState::Invalid).drop();
+rule.match_ct_status(CtStatus::DNAT);                   // connections that were DNATed
+rule.match_ct_direction(CtDirection::Reply);
+```
+
+`BitMatch` says how the given bits are compared: `Any` (at least one set), `All` (every one set)
+or `None` (none set). A connection has exactly one state, so `match_ct_state` with `All` and
+more than one state never matches, and nftpp throws instead. Also throws on an empty set.
+See [types.md](types.md) for the values.
+
+## Rate limiting
+
+```cpp
+Rule &match_rate_limit(uint32_t rate_per_second, RateLimitType type,
+                       uint32_t burst = 0, bool over = false);
+```
+
+Matches while traffic stays under `rate_per_second` packets (`RateLimitType::Packets`) or bytes
+(`RateLimitType::Bytes`) per second. `burst` allows short spikes above the rate. With
+`over = true` it matches the traffic *above* the limit instead.
+
+```cpp
+rule.match_dport(22, L4Proto::TCP).match_rate_limit(10, RateLimitType::Packets, 0, true).drop();
+```
+
+## Packet mark
+
+```cpp
+Rule &match_mark(uint32_t mark, uint32_t mask = 0xffffffff);   // (packet mark & mask) == mark
+Rule &set_mark(uint32_t mark);                                 // replace the whole mark
+Rule &set_mark_bits(uint32_t mark, uint32_t mask);             // change only the masked bits
+```
+
+`set_mark_bits` keeps every bit outside `mask` and writes `mark` into the bits inside it. That
+covers setting bits (`set_mark_bits(v, v)`), clearing bits (`set_mark_bits(0, v)`) and writing
+a field (`set_mark_bits(5, 0xf)`). It throws if `mask` is 0 or if `mark` has bits outside `mask`.
+
+## Connection mark
+
+```cpp
+Rule &match_ct_mark(uint32_t mark, uint32_t mask = 0xffffffff);   // (connection mark & mask) == mark
+Rule &set_ct_mark(uint32_t mark);
+Rule &set_ct_mark_bits(uint32_t mark, uint32_t mask);   // same rules as set_mark_bits
+Rule &save_mark();      // ct mark = packet mark
+Rule &restore_mark();   // packet mark = ct mark
+```
+
+The packet mark lasts for one packet; the connection mark stays with the connection. Use
+`save_mark` to remember a decision and `restore_mark` on later packets.
+
+## Actions
+
+```cpp
+Rule &accept();
+Rule &drop();
+Rule &reject();             // ICMP "port unreachable" (ICMPv6 for IPv6)
+Rule &reject_tcp_reset();   // TCP reset; use after match_proto(L4Proto::TCP)
+```
+
+NAT actions are on their own page: [nat.md](nat.md).
+
+## Other members
+
+| Member | Description |
+|---|---|
+| `const std::string &table() const`, `const std::string &chain() const` | Where the rule belongs. |
+| `nftnl_rule *native_handle() const` | The underlying libnftnl rule. |

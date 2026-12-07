@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <optional>
 
 #include "nftpp/rule.hpp"
@@ -7,6 +8,10 @@
 
 #include <arpa/inet.h> // glibc net headers must precede the <linux/...> ones pulled in by expr_builders.hpp
 #include <net/if.h>    // IFNAMSIZ (basically 16)
+#include <netinet/ip.h>  // struct iphdr, for the address offsets
+#include <netinet/ip6.h> // struct ip6_hdr
+#include <cstddef>       // offsetof
+#include "addr.hpp"
 
 namespace
 {
@@ -17,6 +22,15 @@ namespace
         if (mark & ~mask)
             throw std::invalid_argument("mark has bits outside the mask");
     }
+
+    // where the source / destination address sits in the network header
+    uint32_t addr_offset(uint8_t family, bool src)
+    {
+        if (family == NFPROTO_IPV4)
+            return src ? offsetof(iphdr, saddr) : offsetof(iphdr, daddr); // 12 / 16
+        return src ? offsetof(ip6_hdr, ip6_src) : offsetof(ip6_hdr, ip6_dst); // 8 / 24
+    }
+
 }
 
 namespace nftpp
@@ -77,8 +91,9 @@ namespace nftpp
         }
     }
 
-    Rule &Rule::match_ct_state(uint32_t stateMask, BitMatch match)
+    Rule &Rule::match_ct_state(CtState state, BitMatch match)
     {
+        const uint32_t stateMask = static_cast<uint32_t>(state);
         if (stateMask == 0)
             throw std::invalid_argument("state mask is 0");
         if (match == BitMatch::All && (stateMask & (stateMask - 1)))
@@ -89,8 +104,9 @@ namespace nftpp
         return *this;
     }
 
-    Rule &Rule::match_ct_status(uint32_t statusMask, BitMatch match)
+    Rule &Rule::match_ct_status(CtStatus status, BitMatch match)
     {
+        const uint32_t statusMask = static_cast<uint32_t>(status);
         if (statusMask == 0)
             throw std::invalid_argument("status mask is 0");
 
@@ -120,9 +136,9 @@ namespace nftpp
 
     // ---- NAT ----
 
-    Rule &Rule::masquerade(uint32_t flags, std::optional<PortRange> ports) // no "= 0" here: defaults belong in the header only
+    Rule &Rule::masquerade(NatFlag flags, std::optional<PortRange> ports) // no default here: defaults belong in the header only
     {
-        std::optional<uint32_t> rmin, rmax; // min and max registers
+        std::optional<RegRange> port; // registers holding the min and max port
 
         if (ports)
         {
@@ -134,11 +150,10 @@ namespace nftpp
             add(detail::make_immediate_data(NFT_REG_1, &lo, sizeof(lo)));
             add(detail::make_immediate_data(NFT_REG_2, &hi, sizeof(hi)));
 
-            rmin = NFT_REG_1;
-            rmax = NFT_REG_2;
+            port = RegRange{NFT_REG_1, NFT_REG_2};
         }
 
-        add(detail::make_masq(flags, rmin, rmax));
+        add(detail::make_masq(static_cast<uint32_t>(flags), port));
         return *this;
     }
 
@@ -293,146 +308,110 @@ namespace nftpp
 
         match_proto(proto);
 
+        // the packet holds the port big-endian and range compares bytes, so the bounds must match
+        const uint16_t be_lo = htons(lo);
+        const uint16_t be_hi = htons(hi);
         add(detail::make_payload(NFT_PAYLOAD_TRANSPORT_HEADER, 2, 2, NFT_REG_1));
-        add(detail::make_range(NFT_REG_1, NFT_RANGE_EQ, &lo, sizeof(lo), &hi, sizeof(hi)));
+        add(detail::make_range(NFT_REG_1, NFT_RANGE_EQ, &be_lo, sizeof(be_lo), &be_hi, sizeof(be_hi)));
 
         return *this;
     }
 
-    int Rule::parse_prefix(const std::string &cidr)
+    Rule &Rule::match_addr(const std::string &cidr, AddrField field, uint8_t family)
     {
-        size_t slash_pos = cidr.find("/");
-        std::string ip = cidr.substr(0, slash_pos);
-        return (slash_pos == std::string::npos) ? 128 : std::stoi(cidr.substr(slash_pos + 1));
-    }
+        const detail::Cidr c = detail::parse_cidr(cidr);
+        const detail::IpAddr &a = c.addr;
 
-    in_addr Rule::parse_ip(const std::string &ip)
-    {
-        size_t slash_pos = ip.find("/");
-        std::string ip4 = ip.substr(0, slash_pos);
+        if (family && a.family != family)
+            throw std::invalid_argument("'" + cidr + "' is not an " +
+                                        (family == NFPROTO_IPV4 ? "IPv4" : "IPv6") + " address");
 
-        in_addr addr{};
-        if (inet_pton(AF_INET, ip.c_str(), &addr) != 1)
-        {
-            throw std::invalid_argument("Bad IPV4 address: " + ip);
-        }
+        const uint32_t len = a.len();
+        const auto mask = detail::prefix_mask(c.prefix);
+        const std::array<uint8_t, 16> zero{};
+        std::array<uint8_t, 16> target{};
+        for (uint32_t i = 0; i < len; ++i)
+            target[i] = a.bytes[i] & mask[i]; // clear the host bits: 10.1.2.3/8 matches 10.0.0.0/8
 
-        return addr;
-    }
-
-    Rule &Rule::match_ip(const std::string &ip4, uint32_t offset)
-    {
-
-        if (ip4.empty())
-            throw std::runtime_error("Invalid ip address string");
-
-        const in_addr addr = parse_ip(ip4);
-        const uint8_t prefix = parse_prefix(ip4);
-
-        const uint32_t netmask = htonl(~uint32_t{0} << (32 - prefix));
-        const uint32_t nfproto = NFPROTO_IPV4;
-        const uint32_t target = addr.s_addr & netmask;
-        const uint32_t zero = 0;
-
+        const uint8_t nfproto = a.family;
         add(detail::make_meta_load(NFT_META_NFPROTO, NFT_REG_1));
         add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &nfproto, sizeof(nfproto)));
 
-        add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER, offset, 4, NFT_REG_1));
-        add(detail::make_bitwise(NFT_REG_1, NFT_REG_1, &netmask, &zero, sizeof(netmask)));
-        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &target, sizeof(target)));
+        if (c.prefix == 0) // 0.0.0.0/0 or ::/0: any address of this family, the family check is enough
+            return *this;
+
+        add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER,
+                                 addr_offset(a.family, field == AddrField::Src), len, NFT_REG_1));
+        if (c.prefix < len * 8) // full-length prefix: the AND changes nothing, skip it
+            add(detail::make_bitwise(NFT_REG_1, NFT_REG_1, mask.data(), zero.data(), len));
+        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, target.data(), len));
 
         return *this;
     }
 
-    Rule &Rule::match_src_ip(const std::string &ip)
-    {
-        return match_ip(ip, 12);
-    }
+    Rule &Rule::match_src_ip(const std::string &ip) { return match_addr(ip, AddrField::Src, NFPROTO_IPV4); }
+    Rule &Rule::match_dst_ip(const std::string &ip) { return match_addr(ip, AddrField::Dst, NFPROTO_IPV4); }
+    Rule &Rule::match_src_ip6(const std::string &ip6) { return match_addr(ip6, AddrField::Src, NFPROTO_IPV6); }
+    Rule &Rule::match_dst_ip6(const std::string &ip6) { return match_addr(ip6, AddrField::Dst, NFPROTO_IPV6); }
+    Rule &Rule::match_src_addr(const std::string &cidr) { return match_addr(cidr, AddrField::Src, 0); }
+    Rule &Rule::match_dst_addr(const std::string &cidr) { return match_addr(cidr, AddrField::Dst, 0); }
 
-    Rule &Rule::match_dst_ip(const std::string &ip)
+    NatParams Rule::build_nat(const NatTarget &target, const NatType type)
     {
-        return match_ip(ip, 16);
-    }
+        NatTarget t = target; // the struct form may not have been validated yet
+        t.validate();         // checks the addresses and ports, sets t.family
 
-    in6_addr Rule::parse_ip6(const std::string &ip6)
-    {
+        NatParams p{};
+        p.type = type == NatType::DNAT ? NFT_NAT_DNAT : NFT_NAT_SNAT;
+        p.family = t.family ? static_cast<uint32_t>(*t.family) : 0; // 0 = NFPROTO_UNSPEC: port only
+        if (t.flags != NatFlag::None)
+            p.flags = static_cast<uint32_t>(t.flags);
 
-        size_t slash_pos = ip6.find("/");
-        std::string ip = ip6.substr(0, slash_pos);
-        in6_addr a{};
-        if (inet_pton(AF_INET6, ip.c_str(), &a) != 1)
+        // write an address into a register; validate() has checked both are the same family
+        auto load_addr = [this](uint32_t reg, const std::string &s)
         {
-            throw std::invalid_argument("Bad IPV6 address: " + ip6);
-        }
-        return a;
-    }
+            const detail::IpAddr a = detail::parse_addr(s);
+            add(detail::make_immediate_data(reg, a.data(), a.len()));
+        };
 
-    Rule &Rule::match_ip6(const std::string &ip6, uint32_t offset)
-    {
-        if (ip6.empty())
-            throw std::runtime_error("Invalid ip address string");
-
-        const int prefix = parse_prefix(ip6);
-        const in6_addr addr = parse_ip6(ip6);
-
-        in6_addr netmask{};
-        const int full = prefix / 8;
-        const int rem = prefix % 8;
-        for (int i = 0; i < full; ++i)
+        if (t.addr_min)
         {
-            netmask.s6_addr[i] = 0xff;
+            load_addr(NFT_REG_1, *t.addr_min);
+            p.addr = RegRange{NFT_REG_1, std::nullopt};
+
+            if (t.addr_max)
+            {
+                load_addr(NFT_REG_2, *t.addr_max);
+                p.addr->max = NFT_REG_2;
+            }
         }
 
-        if (rem)
-            netmask.s6_addr[full] = static_cast<uint8_t>(0xff << (8 - rem));
-
-        const uint8_t nfproto = NFPROTO_IPV6;
-        in6_addr zero{};
-        in6_addr target{};
-
-        for (int i = 0; i < 16; ++i)
+        if (t.ports)
         {
-            target.s6_addr[i] = addr.s6_addr[i] & netmask.s6_addr[i];
+            uint16_t port = htons(t.ports->min);
+            add(detail::make_immediate_data(NFT_REG32_08, &port, 2));
+            p.port = RegRange{NFT_REG32_08, std::nullopt};
+
+            if (t.ports->max != t.ports->min)
+            {
+                port = htons(t.ports->max);
+                add(detail::make_immediate_data(NFT_REG32_09, &port, 2));
+                p.port->max = NFT_REG32_09;
+            }
         }
 
-        add(detail::make_meta_load(NFT_META_NFPROTO, NFT_REG_1));
-        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &nfproto, sizeof(nfproto)));
+        return p;
+    }
 
-        add(detail::make_payload(NFT_PAYLOAD_NETWORK_HEADER, offset, 16, NFT_REG_1));
-        add(detail::make_bitwise(NFT_REG_1, NFT_REG_1, &netmask, &zero, sizeof(zero)));
-        add(detail::make_cmp(NFT_REG_1, NFT_CMP_EQ, &target, sizeof(target)));
-
+    Rule &Rule::nat(const NatTarget &target, NatType type)
+    {
+        NatParams p = build_nat(target, type);
+        add(detail::make_nat(p));
         return *this;
     }
 
-    Rule &Rule::match_src_ip6(const std::string &ip6)
-    {
-        return match_ip6(ip6, 8);
-    }
-
-    Rule &Rule::match_dst_ip6(const std::string &ip6)
-    {
-        return match_ip6(ip6, 24);
-    }
-
-    bool Rule::is_ip6(const std::string &cidr)
-    {
-        return cidr.find(":") != std::string::npos;
-    }
-
-    Rule &Rule::match_src_addr(const std::string &cidr)
-    {
-        return is_ip6(cidr) ? match_src_ip6(cidr) : match_src_ip(cidr);
-    }
-
-    Rule &Rule::match_dst_addr(const std::string &cidr)
-    {
-        return is_ip6(cidr) ? match_dst_ip6(cidr) : match_dst_ip(cidr);
-    }
-
-    // Rule &Rule::dnat_ip(const std::string &ip4)
-    // {
-    // }
-
-    // Rule &Rule::dnat_ip6(const std::string &ip6) {}
+    Rule &Rule::dnat(const NatTarget &t) { return nat(t, NatType::DNAT); }
+    Rule &Rule::snat(const NatTarget &t) { return nat(t, NatType::SNAT); }
+    Rule &Rule::dnat(std::string_view spec) { return dnat(NatTarget::parse(spec)); }
+    Rule &Rule::snat(std::string_view spec) { return snat(NatTarget::parse(spec)); }
 }

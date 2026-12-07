@@ -5,32 +5,14 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 #include <libnftnl/rule.h>
-#include <linux/netfilter/nf_conntrack_common.h>
 
 #include "nftpp/expr.hpp"
 #include "nftpp/types.hpp"
 
 namespace nftpp
 {
-    // ct state bits (what "ct state" matches), see nf_conntrack_common.h
-    // NF_CT_STATE_BIT(ctinfo) = 1 << (ctinfo + 1)
-    constexpr uint32_t CT_STATE_INVALID = NF_CT_STATE_INVALID_BIT;                // 1 << 0
-    constexpr uint32_t CT_STATE_ESTABLISHED = NF_CT_STATE_BIT(IP_CT_ESTABLISHED); // 1 << 1
-    constexpr uint32_t CT_STATE_RELATED = NF_CT_STATE_BIT(IP_CT_RELATED);         // 1 << 2
-    constexpr uint32_t CT_STATE_NEW = NF_CT_STATE_BIT(IP_CT_NEW);                 // 1 << 3
-    constexpr uint32_t CT_STATE_UNTRACKED = NF_CT_STATE_UNTRACKED_BIT;            // 1 << 6
-
-    // ct status bits (what "ct status" matches), see enum ip_conntrack_status
-    constexpr uint32_t CT_STATUS_EXPECTED = IPS_EXPECTED;     // 1 << 0
-    constexpr uint32_t CT_STATUS_SEEN_REPLY = IPS_SEEN_REPLY; // 1 << 1
-    constexpr uint32_t CT_STATUS_ASSURED = IPS_ASSURED;       // 1 << 2
-    constexpr uint32_t CT_STATUS_CONFIRMED = IPS_CONFIRMED;   // 1 << 3
-    constexpr uint32_t CT_STATUS_SNAT = IPS_SRC_NAT;          // 1 << 4
-    constexpr uint32_t CT_STATUS_DNAT = IPS_DST_NAT;          // 1 << 5
-
     class Rule
     {
     private:
@@ -45,11 +27,17 @@ namespace nftpp
 
         void add_bit_match(uint32_t sreg, uint32_t mask, BitMatch match);
 
-        int parse_prefix(const std::string &cidr);
-        in_addr parse_ip(const std::string &ip);
+        // shared by every address match. family = NFPROTO_IPV4 / NFPROTO_IPV6 to
+        // insist on one family, 0 to take whichever the string is.
+        enum class AddrField
+        {
+            Src,
+            Dst
+        };
+        Rule &match_addr(const std::string &cidr, AddrField field, uint8_t family);
 
-        in6_addr parse_ip6(const std::string &ip6);
-        bool is_ip6(const std::string &cidr);
+        Rule &nat(const NatTarget &target, NatType type);
+        NatParams build_nat(const NatTarget &target, NatType type);
 
     public:
         Rule(const std::string &table, const std::string &chain)
@@ -110,11 +98,11 @@ namespace nftpp
         Rule &match_oifname(const std::string &ifname);
 
         // ---- conntrack matches ----
-        // matches if specified bits in the mask are set or not, e.g. CT_STATE_ESTABLISHED | CT_STATE_RELATED / CT_STATE_NEW / CT_STATE_INVALID
-        Rule &match_ct_state(uint32_t stateMask, BitMatch match = BitMatch::Any);
+        // matches if the given states are set or not, e.g. CtState::Established | CtState::Related, CtState::New, CtState::Invalid
+        Rule &match_ct_state(CtState state, BitMatch match = BitMatch::Any);
 
-        // matches if specified bits in the mask are set or not, e.g CT_STATUS_DNAT / CT_STATUS_SNAT / CT_STATUS_
-        Rule &match_ct_status(uint32_t statusMask, BitMatch match = BitMatch::Any);
+        // matches if the given status bits are set or not, e.g. CtStatus::DNAT, CtStatus::SNAT, CtStatus::Assured
+        Rule &match_ct_status(CtStatus status, BitMatch match = BitMatch::Any);
         // which way THIS packet travels: Original (client->server) or Reply(server-client). See nftpp::CtDirection in nftpp/types.hpp
         Rule &match_ct_direction(CtDirection direction);
 
@@ -145,8 +133,20 @@ namespace nftpp
         Rule &restore_mark();
 
         // ---- NAT ----
-        Rule &masquerade(uint32_t flags = 0, std::optional<PortRange> ports = std::nullopt);
+        Rule &masquerade(NatFlag flags = NatFlag::None, std::optional<PortRange> ports = std::nullopt);
 
+        // Rewrite the destination of new connections (nat chain, usually prerouting
+        // or output). Both forms take the same targets; see NatTarget in types.hpp.
+        //
+        //   rule.dnat("10.0.0.5:8080");                                    // nft-style string
+        //   rule.dnat({.addr_min = "10.0.0.5", .ports = PortRange{8080}}); // struct
+        //
+        // The string form calls NatTarget::parse(); the struct form calls validate().
+        // Both throw std::invalid_argument / std::runtime_error on a bad target.
+        Rule &dnat(std::string_view spec);
+        Rule &dnat(const NatTarget &target);
+        Rule &snat(std::string_view spec);
+        Rule &snat(const NatTarget &target);
         Rule &accept();
         Rule &reject();
         Rule &drop();
@@ -154,22 +154,20 @@ namespace nftpp
         Rule &reject_tcp_reset();
 
         Rule &match_proto(L4Proto proto);
-        Rule &match_ip(const std::string &ip4, uint32_t offset);
-        Rule &match_ip6(const std::string &ip6, uint32_t offset);
 
+        // ---- addresses ----
+        // "10.0.0.1", "10.0.0.0/8", "fd00::1", "fd00::/64". No prefix = exact match.
+        // The _ip / _ip6 forms throw if the address is the other family;
+        // the _addr forms take either.
         Rule &match_src_ip(const std::string &ip);
         Rule &match_dst_ip(const std::string &ip);
         Rule &match_src_ip6(const std::string &ip6);
         Rule &match_dst_ip6(const std::string &ip6);
         Rule &match_dport(uint16_t dport, L4Proto proto);
         Rule &match_dport_range(uint16_t lo, uint16_t hi, L4Proto proto);
-        Rule &dnat_ip(const std::string &ip4);
-        Rule &dnat_ip6(const std::string &ip6);
 
         Rule &match_src_addr(const std::string &cidr);
         Rule &match_dst_addr(const std::string &cidr);
-
-        Rule &dnat_ipv4();
     };
 
 }

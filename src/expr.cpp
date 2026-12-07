@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "expr_builders.hpp"
+#include "nftpp/types.hpp"
 
 namespace nftpp::detail
 {
@@ -166,34 +167,46 @@ namespace nftpp::detail
         return expr;
     }
 
-    // Expr make_nat(NatParams &params)
-    // {
-    //     nftnl_expr *e = nftnl_expr_alloc("nat");
-    //     if (!e)
-    //         throw std::runtime_error("nftnl_expr_alloc(nat) failed!");
-    //     Expr expr(e);
+    Expr make_nat(const NatParams &params)
+    {
+        const auto &[type, family, addr, port, flags] = params;
 
-    //     auto [type, family, min_addr_reg, max_addr_reg, min_port_reg, max_port_reg] = params;
+        if (!addr && !port)
+            throw std::invalid_argument("make_nat: need an address and/or a port to translate");
 
-    //     nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_TYPE, type);
-    //     nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_FAMILY, family);
-    //     nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_ADDR_MIN, min_addr_reg);
+        nftnl_expr *e = nftnl_expr_alloc("nat");
+        if (!e)
+            throw std::runtime_error("nftnl_expr_alloc(nat) failed!");
+        Expr expr(e);
 
-    //     if (max_addr_reg)
-    //         nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_ADDR_MAX, *max_addr_reg);
+        nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_TYPE, type);
+        nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_FAMILY, family);
 
-    //     if (min_port_reg)
-    //         nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_PROTO_MIN, *min_port_reg);
+        if (addr)
+        {
+            const auto &[min, max] = *addr;
+            nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_ADDR_MIN, min);
+            if (max)
+                nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_ADDR_MAX, *max);
+        }
 
-    //     if (max_port_reg)
-    //         nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_PROTO_MAX, *max_port_reg);
+        if (port)
+        {
+            const auto &[min, max] = *port;
+            nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_PROTO_MIN, min);
+            if (max)
+                nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_PROTO_MAX, *max);
+        }
 
-    //     return expr;
-    // }
+        if (flags)
+        {
+            nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_FLAGS, *flags);
+        }
 
-    Expr make_masq(uint32_t flags,
-                   std::optional<uint32_t> reg_proto_min,
-                   std::optional<uint32_t> reg_proto_max)
+        return expr;
+    }
+
+    Expr make_masq(uint32_t flags, std::optional<RegRange> port)
     {
         nftnl_expr *e = nftnl_expr_alloc("masq");
         if (!e)
@@ -202,10 +215,14 @@ namespace nftpp::detail
 
         if (flags)
             nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_FLAGS, flags);
-        if (reg_proto_min)
-            nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_REG_PROTO_MIN, *reg_proto_min);
-        if (reg_proto_max)
-            nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_REG_PROTO_MAX, *reg_proto_max);
+
+        if (port)
+        {
+            const auto &[min, max] = *port;
+            nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_REG_PROTO_MIN, min);
+            if (max)
+                nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_REG_PROTO_MAX, *max);
+        }
 
         return expr;
     }

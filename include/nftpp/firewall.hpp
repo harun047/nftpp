@@ -14,7 +14,7 @@ namespace nftpp
         Table m_table;
 
     public:
-        Firewall(const std::string &table_name, uint32_t family)
+        Firewall(const std::string &table_name, Family family)
             : m_table(table_name, family)
         {
         }

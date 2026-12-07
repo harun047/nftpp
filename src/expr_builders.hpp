@@ -11,16 +11,6 @@
 namespace nftpp::detail
 {
 
-    struct NatParams
-    {
-        uint32_t type;
-        uint32_t family;
-        std::optional<uint32_t> min_addr_reg;
-        std::optional<uint32_t> max_addr_reg;
-        std::optional<uint32_t> min_port_reg;
-        std::optional<uint32_t> max_port_reg;
-    };
-
     // payload: load packet header bytes onto a register
     Expr make_payload(uint32_t base, uint32_t offset, uint32_t len, uint32_t dreg);
 
@@ -129,10 +119,8 @@ namespace nftpp::detail
     Expr make_ct_set(uint32_t key, uint32_t sreg, std::optional<CtDirection> dir = std::nullopt);
 
     // nat
-    Expr make_nat(NatParams &details);
-    Expr make_masq(uint32_t flags = 0,
-                   std::optional<uint32_t> reg_proto_min = std::nullopt,
-                   std::optional<uint32_t> reg_proto_max = std::nullopt);
+    Expr make_nat(const NatParams &params);
+    Expr make_masq(uint32_t flags = 0, std::optional<RegRange> port = std::nullopt);
 
     // limit
     Expr make_limit(uint32_t rate_per_second, RateLimitType type, uint32_t burst = 0, bool over = false);

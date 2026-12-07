@@ -15,17 +15,17 @@ namespace nftpp
     class Chain
     {
     public:
-        // enums defined in the <linux/netfilter.h> header
+        // e.g. {ChainType::Filter, Hook::Input, Priority::Filter, Policy::Drop}
         struct BaseConfig
         {
-            std::string type; // "filter", "nat", "route"
-            uint32_t hooknum; // NF_INET_PRE_ROUTING, NF_INET_LOCAL_IN, NF_INET_FORWARD, NF_INET_LOCAL_OUT, NF_INET_POST_ROUTING
-            int32_t priority;
-            std::optional<uint32_t> policy; // NF_ACCEPT/NF_DROP
+            ChainType type;
+            Hook hook;
+            int32_t priority;             // Priority::Filter, Priority::SrcNat + 10, ...
+            std::optional<Policy> policy; // empty = kernel default (accept)
         };
 
         Chain(const std::string &name, const std::string &table)
-            : m_name(name), m_table(table), m_chain(nftnl_chain_alloc())
+            : m_chain(nftnl_chain_alloc()), m_table(table), m_name(name)
 
         {
             if (!m_chain)
@@ -48,8 +48,8 @@ namespace nftpp
 
         Chain(Chain &&other) noexcept
             : m_chain(other.m_chain),
-              m_name(std::move(other.m_name)),
               m_table(std::move(other.m_table)),
+              m_name(std::move(other.m_name)),
               m_base(std::move(other.m_base)),
               m_rules(std::move(other.m_rules))
         {
@@ -60,7 +60,7 @@ namespace nftpp
         {
             if (this != &other)
             {
-                if (m_chain = nullptr)
+                if (m_chain != nullptr)
                 {
                     nftnl_chain_free(m_chain);
                 }
@@ -78,12 +78,12 @@ namespace nftpp
         void make_base(const BaseConfig &cfg)
         {
 
-            nftnl_chain_set_str(m_chain, NFTNL_CHAIN_TYPE, cfg.type.c_str());
-            nftnl_chain_set_u32(m_chain, NFTNL_CHAIN_HOOKNUM, cfg.hooknum);
+            nftnl_chain_set_str(m_chain, NFTNL_CHAIN_TYPE, type_name(cfg.type));
+            nftnl_chain_set_u32(m_chain, NFTNL_CHAIN_HOOKNUM, static_cast<uint32_t>(cfg.hook));
             nftnl_chain_set_s32(m_chain, NFTNL_CHAIN_PRIO, cfg.priority);
             if (cfg.policy)
             {
-                nftnl_chain_set_u32(m_chain, NFTNL_CHAIN_POLICY, *cfg.policy);
+                nftnl_chain_set_u32(m_chain, NFTNL_CHAIN_POLICY, static_cast<uint32_t>(*cfg.policy));
             }
 
             m_base = cfg; // set m_base
@@ -107,6 +107,21 @@ namespace nftpp
         bool is_base() const { return m_base.has_value(); }
 
     private:
+        // the kernel takes the chain type as a string
+        static const char *type_name(ChainType t)
+        {
+            switch (t)
+            {
+            case ChainType::Filter:
+                return "filter";
+            case ChainType::Nat:
+                return "nat";
+            case ChainType::Route:
+                return "route";
+            }
+            throw std::logic_error("Chain: unhandled ChainType");
+        }
+
         nftnl_chain *m_chain;
         std::string m_table;
         std::string m_name;

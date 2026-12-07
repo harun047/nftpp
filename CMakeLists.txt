@@ -27,7 +27,12 @@ add_library(nftpp
     src/firewall.cpp
     src/batch.cpp
     src/expr.cpp
-    src/verdict.cpp
+    src/attr_walk.hpp
+    src/attr_walk.cpp
+    src/nat_target.cpp
+    src/addr.hpp
+    src/addr.cpp
+    src/kernel_values.cpp
     )
 
 add_library(nftpp::nftpp ALIAS nftpp)
@@ -47,16 +52,6 @@ target_link_libraries(nftpp
         PkgConfig::LIBMNL
         PkgConfig::LIBNFTNL
 )
-
-
-
-
-
-
-
-
-
-
 
 
 

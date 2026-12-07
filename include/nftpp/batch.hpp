@@ -15,7 +15,7 @@ namespace nftpp
     class Batch
     {
     private:
-                nftnl_batch *m_batch;
+        nftnl_batch *m_batch;
         mnl_socket *m_socket;
         uint32_t m_seq;
         int fd;
@@ -41,6 +41,10 @@ namespace nftpp
             setsockopt(fd, SOL_NETLINK, NETLINK_EXT_ACK, &one, sizeof(one)); // >=kernel 4.12
             setsockopt(fd, SOL_NETLINK, NETLINK_CAP_ACK, &one, sizeof(one)); // >= kernel 4.3
         }
+
+        // owns a socket and a batch buffer: copying would free both twice
+        Batch(const Batch &) = delete;
+        Batch &operator=(const Batch &) = delete;
 
         ~Batch()
         {
