@@ -175,6 +175,24 @@ namespace nftpp
         static NatTarget parse_ip6(std::string_view spec);
     };
 
+    // Options for Rule::masquerade. Masquerade has no address: it always uses the
+    // outgoing interface's.
+    //
+    //   nft: masquerade to :1024-65535 fully-random
+    //        MasqOptions{.ports = PortRange{1024, 65535}, .flags = NatFlag::FullyRandom}
+    //        MasqOptions::parse(":1024-65535 fully-random")
+    struct MasqOptions
+    {
+        std::optional<PortRange> ports = std::nullopt; // empty = keep the source port
+        NatFlag flags = NatFlag::None;
+
+        // "[:PORT[-PORT]] [flags]", e.g. ":1024-65535", "random,persistent".
+        // Throws std::invalid_argument; an address is refused (use snat for a fixed address).
+        static MasqOptions parse(std::string_view spec);
+
+        void validate() const;
+    };
+
     struct RegRange
     {
         uint32_t min;

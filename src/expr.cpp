@@ -5,6 +5,7 @@
 
 #include "expr_builders.hpp"
 #include "nftpp/types.hpp"
+#include <linux/netfilter/nf_nat.h> // NF_NAT_RANGE_PROTO_SPECIFIED
 
 namespace nftpp::detail
 {
@@ -198,10 +199,13 @@ namespace nftpp::detail
                 nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_REG_PROTO_MAX, *max);
         }
 
-        if (flags)
-        {
-            nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_FLAGS, *flags);
-        }
+        // "use the ports in the registers": nft always sets it along with a port
+        // register, so do the same rather than rely on the kernel adding it
+        uint32_t all_flags = flags.value_or(0);
+        if (port)
+            all_flags |= NF_NAT_RANGE_PROTO_SPECIFIED;
+        if (all_flags)
+            nftnl_expr_set_u32(e, NFTNL_EXPR_NAT_FLAGS, all_flags);
 
         return expr;
     }
@@ -213,6 +217,8 @@ namespace nftpp::detail
             throw std::runtime_error("nftnl_expr_alloc(masq) failed");
         Expr expr(e);
 
+        if (port)
+            flags |= NF_NAT_RANGE_PROTO_SPECIFIED; // as nft, see make_nat
         if (flags)
             nftnl_expr_set_u32(e, NFTNL_EXPR_MASQ_FLAGS, flags);
 

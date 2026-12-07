@@ -20,7 +20,7 @@ pre.make_base({ChainType::Nat, Hook::Prerouting, Priority::DstNat});
 pre.rule().match_dport(80, L4Proto::TCP).dnat("10.0.0.5:8080");
 
 Batch batch;
-batch.commit(fw);   // the whole table, applied atomically
+batch.replace(fw);   // the kernel's table "fw" is now exactly this, applied atomically
 ```
 
 > **Status:** early and unreleased (0.1.0). The API may still change.
@@ -44,7 +44,7 @@ firewall and NAT setups need:
 - tables, base and regular chains
 - rules built from common expressions (payload, meta, ct, cmp, bitwise,
   immediate, nat, masquerade, limit)
-- atomic batches
+- atomic batches: add, replace, flush and remove tables, chains and rules
 
 Anything nftpp doesn't wrap is still reachable: every object exposes its
 underlying libnftnl handle through `native_handle()`, so you can set extra
@@ -101,7 +101,7 @@ When the kernel rejects something, nftpp maps its reply back to your objects. He
 put in a filter chain, where the kernel doesn't allow it:
 
 ```cpp
-try { batch.commit(fw); }
+try { batch.replace(fw); }
 catch (const BatchError &e) {
     for (const auto &f : e.failures())
         std::cerr << describe(f) << "\n";

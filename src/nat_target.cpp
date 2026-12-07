@@ -52,6 +52,61 @@ namespace nftpp
             if (!a || a->family != NFPROTO_IPV4)
                 throw std::invalid_argument("Bad address '" + std::string(spec) + "': not an IPv4 or IPv6 address");
         }
+
+        // "PORT" or "PORT-PORT" (the part after ':')
+        PortRange parse_ports(std::string_view port, std::string_view spec)
+        {
+            if (port.empty())
+                throw std::invalid_argument("Bad address '" + std::string(spec) + "': missing port");
+
+            const size_t dash = port.find('-');
+            if (dash == std::string_view::npos)
+                return PortRange{parse_port(port, spec)};
+            return PortRange{parse_port(port.substr(0, dash), spec), parse_port(port.substr(dash + 1), spec)};
+        }
+
+        // random and fully-random contradict each other
+        void check_flags(NatFlag flags)
+        {
+            const auto random = NatFlag::Random | NatFlag::FullyRandom;
+            if ((static_cast<uint32_t>(flags) & static_cast<uint32_t>(random)) == static_cast<uint32_t>(random))
+                throw std::invalid_argument("Use either random or fully-random, not both");
+        }
+
+        // "persistent,random": comma separated, as in nft
+        NatFlag parse_flags(std::string_view flag_str, std::string_view spec)
+        {
+            NatFlag flags = NatFlag::None;
+            if (flag_str.empty())
+                return flags;
+
+            for (auto f : split(flag_str, ','))
+            {
+                f = trim(f);
+                if (f == "persistent")
+                    flags |= NatFlag::Persistent;
+                else if (f == "random")
+                    flags |= NatFlag::Random;
+                else if (f == "fully-random")
+                    flags |= NatFlag::FullyRandom;
+                else
+                    throw std::invalid_argument("Unknown NAT flag '" + std::string(f) + "' in '" + std::string(spec) + "'");
+            }
+            check_flags(flags);
+            return flags;
+        }
+
+        void check_ports(const std::optional<PortRange> &ports)
+        {
+            if (!ports)
+                return;
+            auto [min, max] = *ports;
+            if (min == 0 || max == 0)
+                throw std::invalid_argument("Port 0 is not valid in a NAT target");
+            if (min > max)
+                throw std::invalid_argument("Port range " + std::to_string(min) + "-" +
+                                            std::to_string(max) + ": min cannot be greater than max");
+        }
     }
 
     NatTarget NatTarget::parse(std::string_view spec)
@@ -66,28 +121,7 @@ namespace nftpp
         std::string_view flag_str = (space == std::string_view::npos) ? std::string_view{}
                                                                       : trim(spec.substr(space + 1));
 
-        // Turn the flags into a bit set.
-        NatFlag flags = NatFlag::None;
-        if (!flag_str.empty())
-        {
-            for (auto f : split(flag_str, ','))
-            {
-                f = trim(f);
-                if (f == "persistent")
-                    flags |= NatFlag::Persistent;
-                else if (f == "random")
-                    flags |= NatFlag::Random;
-                else if (f == "fully-random")
-                    flags |= NatFlag::FullyRandom;
-                else
-                    throw std::invalid_argument("Unknown NAT flag '" + std::string(f) + "' in '" + std::string(spec) + "'");
-            }
-
-            const auto bits = static_cast<uint32_t>(flags);
-            const auto random = static_cast<uint32_t>(NatFlag::Random | NatFlag::FullyRandom);
-            if ((bits & random) == random)
-                throw std::invalid_argument("Use either random or fully-random, not both, in '" + std::string(spec) + "'");
-        }
+        const NatFlag flags = parse_flags(flag_str, spec);
 
         // From here on, work on the address only.
         const bool bracketed = addr.front() == '[';
@@ -139,22 +173,7 @@ namespace nftpp
 
         if (colon != npos)
         {
-            const std::string_view port = spec.substr(colon + 1);
-
-            if (port.empty())
-                throw std::invalid_argument("Bad address '" + std::string(spec) + "': missing port");
-
-            const size_t dash = port.find('-');
-            if (dash != npos)
-            {
-                t.ports = PortRange{parse_port(port.substr(0, dash), spec),
-                                    parse_port(port.substr(dash + 1), spec)};
-            }
-            else
-            {
-                const uint16_t lo = parse_port(port, spec);
-                t.ports = PortRange{lo, lo};
-            }
+            t.ports = parse_ports(spec.substr(colon + 1), spec);
         }
 
         return t;
@@ -176,8 +195,6 @@ namespace nftpp
         std::string_view addr = spec;
 
         size_t dash;
-
-        uint16_t lo, hi;
 
         // case [addr] or [addr]:port
         if (spec.front() == '[')
@@ -204,23 +221,7 @@ namespace nftpp
                     throw std::invalid_argument("Bad address '" + std::string(spec) + "': expected ':' after ']'");
                 }
 
-                std::string_view port = rest.substr(1);
-
-                if (port.empty())
-                    throw std::invalid_argument("Bad address '" + std::string(spec) + "': missing port");
-
-                dash = port.find("-");
-                if (dash != npos)
-                {
-                    lo = parse_port(port.substr(0, dash), spec);
-                    hi = parse_port(port.substr(dash + 1), spec);
-                    t.ports = PortRange{lo, hi};
-                }
-                else
-                {
-                    lo = parse_port(port, spec);
-                    t.ports = PortRange{lo, lo};
-                }
+                t.ports = parse_ports(rest.substr(1), spec);
             }
         }
 
@@ -246,17 +247,8 @@ namespace nftpp
 
     void NatTarget::validate()
     {
-        if (ports)
-        {
-            auto [min, max] = *ports;
-
-            if (min == 0 || max == 0)
-                throw std::invalid_argument("Port 0 is not valid in a NAT target");
-
-            if (min > max)
-                throw std::invalid_argument("Port range " + std::to_string(min) + "-" +
-                                            std::to_string(max) + ": min cannot be greater than max");
-        }
+        check_ports(ports);
+        check_flags(flags);
 
         // case :port, keep the address
         if (!addr_min)
@@ -283,6 +275,43 @@ namespace nftpp
         }
 
         family = static_cast<Family>(lo.family); // IpAddr holds the NFPROTO_* value
+    }
+
+    MasqOptions MasqOptions::parse(std::string_view spec)
+    {
+        spec = trim(spec);
+        MasqOptions m;
+        if (spec.empty())
+            return m;
+
+        const size_t space = spec.find(' ');
+        const std::string_view first = spec.substr(0, space);
+
+        if (first.front() == ':') // ":PORT[-PORT] [flags]"
+        {
+            m.ports = parse_ports(first.substr(1), spec);
+            if (space != std::string_view::npos)
+                m.flags = parse_flags(trim(spec.substr(space + 1)), spec);
+        }
+        else // flags only
+        {
+            const bool address = first.front() == '[' || detail::try_parse_addr(first) ||
+                                 detail::try_parse_addr(first.substr(0, first.find_first_of(":-")));
+            if (address)
+                throw std::invalid_argument("Bad masquerade '" + std::string(spec) +
+                                            "': masquerade takes no address, it uses the outgoing "
+                                            "interface's. For a fixed address, use snat");
+            m.flags = parse_flags(spec, spec);
+        }
+
+        m.validate();
+        return m;
+    }
+
+    void MasqOptions::validate() const
+    {
+        check_ports(ports);
+        check_flags(flags);
     }
 
 } // namespace nftpp

@@ -32,7 +32,8 @@ namespace nftpp
         ObjectKind kind = ObjectKind::Unknown;
         std::string table;
         std::string chain;                // empty for Table / Unknown
-        std::optional<size_t> rule_index; // Rule only: position in its chain, from 0
+        std::optional<size_t> rule_index;   // Rule only: position in its chain, from 0
+        std::optional<uint64_t> rule_handle; // Rule only: set when removing a rule by its handle
     };
 
     // one rejected message. Plain data: it stays valid after commit() returns.
@@ -70,6 +71,19 @@ namespace nftpp
         std::vector<BatchFailure> m_failures;
     };
 
+    // What commit() and replace() ask the kernel to send back about the new rules.
+    enum class Echo
+    {
+        // Nothing: the default, and the fastest. The rules get no handle, so
+        // Batch::remove(rule) can NOT remove them later: it throws std::logic_error.
+        None,
+
+        // A copy of every new rule, carrying the handle the kernel gave it. Each Rule
+        // stores its handle (Rule::handle()), and Batch::remove(rule) works on it.
+        // Costs one small reply per rule.
+        Handles
+    };
+
     class Batch
     {
     private:
@@ -102,9 +116,32 @@ namespace nftpp
             mnl_socket_close(m_socket);
         }
 
-        // Sends the table, its chains and their rules as one transaction: the kernel
-        // applies all of it or none of it.
-        // Throws BatchError if the kernel rejects it, std::system_error if it can't be sent.
-        void commit(const Table &table);
+        // Every method below is one transaction: the kernel applies all of it or none of it.
+        // They throw BatchError if the kernel rejects it, std::system_error if it can't be sent.
+
+        // Sends the table, its chains and their rules. Adds to what the kernel has:
+        // committing a table twice adds its rules twice. Use replace() to avoid that.
+        //
+        // To remove single rules later, pass Echo::Handles. With Echo::None (the default)
+        // the rules get no handle, and remove(rule) throws for them.
+        void commit(const Table &table, Echo echo = Echo::None);
+
+        // Makes the kernel's table exactly `table`: deletes the old one, if there is one, and
+        // creates the new one, in one transaction. There is no moment without a firewall.
+        void replace(const Table &table, Echo echo = Echo::None);
+
+        // Deletes the table, with all its chains and rules. Fails if it doesn't exist.
+        void remove(const Table &table);
+
+        // Deletes the chain and its rules. Fails if another chain jumps to it.
+        void remove(const Chain &chain);
+
+        // Deletes all rules in the chain; the chain itself stays.
+        void flush(const Chain &chain);
+
+        // Deletes one rule, by its handle.
+        // Throws std::logic_error if the rule has no handle: commit its table with
+        // Echo::Handles first.
+        void remove(const Rule &rule);
     };
 }

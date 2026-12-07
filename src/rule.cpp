@@ -142,24 +142,26 @@ namespace nftpp
 
     // ---- NAT ----
 
-    Rule &Rule::masquerade(NatFlag flags, std::optional<PortRange> ports) // no default here: defaults belong in the header only
+    Rule &Rule::masquerade() { return masquerade(MasqOptions{}); }
+
+    Rule &Rule::masquerade(std::string_view spec) { return masquerade(MasqOptions::parse(spec)); }
+
+    Rule &Rule::masquerade(const MasqOptions &options)
     {
+        options.validate();
+
         std::optional<RegRange> port; // registers holding the min and max port
-
-        if (ports)
+        if (options.ports)
         {
-            if (ports->min > ports->max)
-                throw std::invalid_argument("Invalid port range for masquerade: min > max");
-
-            uint16_t lo = htons(ports->min);
-            uint16_t hi = htons(ports->max);
+            uint16_t lo = htons(options.ports->min);
+            uint16_t hi = htons(options.ports->max);
             add(detail::make_immediate_data(NFT_REG_1, &lo, sizeof(lo)));
             add(detail::make_immediate_data(NFT_REG_2, &hi, sizeof(hi)));
 
             port = RegRange{NFT_REG_1, NFT_REG_2};
         }
 
-        add(detail::make_masq(static_cast<uint32_t>(flags), port));
+        add(detail::make_masq(static_cast<uint32_t>(options.flags), port));
         return *this;
     }
 

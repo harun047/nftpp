@@ -146,5 +146,6 @@ NAT actions are on their own page: [nat.md](nat.md).
 |---|---|
 | `const std::string &table() const`, `const std::string &chain() const` | Where the rule belongs. |
 | `Family family() const` | The table's family. |
+| `std::optional<uint64_t> handle() const` | The kernel's handle, which `Batch::remove(rule)` needs. **Empty unless the table was committed with `Echo::Handles`**; see [batch.md](batch.md#removing-single-rules-echohandles). |
 | `std::string to_string() const`, `std::cout << rule` | The rule's expressions, in the same format as `nft --debug=netlink`. For reading and comparing, not parsing. |
 | `nftnl_rule *native_handle() const` | The underlying libnftnl rule. |

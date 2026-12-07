@@ -33,16 +33,31 @@ target and throw `std::invalid_argument` if it is bad.
 ## masquerade
 
 ```cpp
-Rule &masquerade(NatFlag flags = NatFlag::None, std::optional<PortRange> ports = std::nullopt);
+Rule &masquerade();
+Rule &masquerade(std::string_view spec);        // the text nft writes after "masquerade"
+Rule &masquerade(const MasqOptions &options);
 ```
 
 `snat` to whatever address the outgoing interface has. Use it in `Postrouting`, for interfaces
 whose address changes (DHCP, PPP).
 
+| nft | nftpp |
+|---|---|
+| `masquerade` | `.masquerade()` |
+| `masquerade to :1024-65535` | `.masquerade(":1024-65535")` |
+| `masquerade to :1024-65535 fully-random` | `.masquerade(":1024-65535 fully-random")` |
+| `masquerade random,persistent` | `.masquerade("random,persistent")` |
+
+The struct form names the same options:
+
 ```cpp
 post.rule().match_oifname("wan0").match_proto(L4Proto::TCP)
-    .masquerade(NatFlag::FullyRandom, PortRange{1024, 65535});
+    .masquerade({.ports = PortRange{1024, 65535}, .flags = NatFlag::FullyRandom});
 ```
+
+Masquerade has no address. A string with one, such as `"10.0.0.1"`, throws
+`std::invalid_argument`: for a fixed address, use `snat`. A port range needs a protocol match
+before it, as in nft.
 
 ## Target strings
 

@@ -23,6 +23,12 @@ Until 1.0.0, minor versions may contain breaking API changes.
   (a `std::system_error`) listing every rejected table, chain and rule.
   Use `describe()` to print one; for a rule, it shows the rule's expressions and
   marks the one the kernel rejected.
+- `Batch::replace()`: makes the kernel's table exactly the given one, in one transaction.
+- `Batch::remove()` for tables, chains and rules, and `Batch::flush()` for chains.
+  Removing a single rule needs its handle: commit with `Echo::Handles` to get them
+  (`Rule::handle()`). Without it, `remove(rule)` throws `std::logic_error`.
+- `masquerade()` takes nft-style strings (`":1024-65535 fully-random"`) or a
+  `MasqOptions` with named fields.
 - `Rule::to_string()` and `operator<<`: a rule's expressions, in the format of
   `nft --debug=netlink`.
 - Port-only NAT targets (`dnat(":8080")`) take the table's family, as in nft.

@@ -14,6 +14,8 @@
 
 namespace nftpp
 {
+    class Batch;
+
     class Rule
     {
     private:
@@ -21,6 +23,11 @@ namespace nftpp
         std::string m_table;
         std::string m_chain;
         Family m_family; // the table's
+
+        // The kernel's number for this rule. Only Batch sets it, and it can change on a
+        // const Rule: it describes the kernel's copy, not what the rule matches.
+        mutable std::optional<uint64_t> m_handle;
+        friend class Batch;
 
         void add(Expr e);
 
@@ -71,9 +78,11 @@ namespace nftpp
             : m_rule(other.m_rule),
               m_table(std::move(other.m_table)),
               m_chain(std::move(other.m_chain)),
-              m_family(other.m_family)
+              m_family(other.m_family),
+              m_handle(other.m_handle)
         {
             other.m_rule = nullptr;
+            other.m_handle.reset();
         }
 
         Rule &operator=(Rule &&other) noexcept
@@ -90,6 +99,8 @@ namespace nftpp
                 m_table = std::move(other.m_table);
                 m_chain = std::move(other.m_chain);
                 m_family = other.m_family;
+                m_handle = other.m_handle;
+                other.m_handle.reset();
             }
             return *this;
         }
@@ -98,6 +109,12 @@ namespace nftpp
         const std::string &table() const { return m_table; }
         const std::string &chain() const { return m_chain; }
         Family family() const { return m_family; } // the table's family
+
+        // The kernel's handle for this rule, which Batch::remove(rule) needs.
+        // EMPTY unless the rule's table was committed with Echo::Handles:
+        //     batch.commit(table, Echo::Handles);
+        // Cleared again when its table is replaced or removed, or its chain flushed or removed.
+        std::optional<uint64_t> handle() const { return m_handle; }
 
         // The rule's expressions, as libnftnl prints them: the same format as
         // `nft --debug=netlink`. For reading and comparing, not for parsing.
@@ -148,7 +165,14 @@ namespace nftpp
         Rule &restore_mark();
 
         // ---- NAT ----
-        Rule &masquerade(NatFlag flags = NatFlag::None, std::optional<PortRange> ports = std::nullopt);
+        // Source NAT to the outgoing interface's address (nat chain, postrouting).
+        //
+        //   rule.masquerade();                                   // nft: masquerade
+        //   rule.masquerade(":1024-65535 fully-random");         // nft: masquerade to :1024-65535 fully-random
+        //   rule.masquerade({.ports = PortRange{1024, 65535}, .flags = NatFlag::FullyRandom});
+        Rule &masquerade();
+        Rule &masquerade(std::string_view spec);
+        Rule &masquerade(const MasqOptions &options);
 
         // Rewrite the destination of new connections (nat chain, usually prerouting
         // or output). Both forms take the same targets; see NatTarget in types.hpp.
