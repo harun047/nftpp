@@ -37,10 +37,17 @@ int main()
         b.commit(t);
         std::cout << "commit() returned normally\n";
     }
-    catch (const std::exception &e)
+    catch (const nftpp::BatchError &e)
     {
         std::cout << "caught: " << e.what() << "\n";
+        for (const nftpp::BatchFailure &f : e.failures())
+            std::cout << "  " << nftpp::describe(f) << "\n";
         return 1;
+    }
+    catch (const std::exception &e) // could not even send the batch
+    {
+        std::cout << "commit failed: " << e.what() << "\n";
+        return 2;
     }
     return 0;
 }

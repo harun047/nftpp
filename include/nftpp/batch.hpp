@@ -2,8 +2,13 @@
 
 #pragma once
 #include <time.h>
+#include <cstdint>
+#include <optional>
 #include <stdexcept>
+#include <string>
+#include <system_error>
 #include <unistd.h>
+#include <vector>
 
 #include <libmnl/libmnl.h>
 #include <libnftnl/batch.h>
@@ -12,25 +17,72 @@
 
 namespace nftpp
 {
+    // ---- what Batch::commit() throws when the kernel rejects a batch ----
+
+    enum class ObjectKind
+    {
+        Table,
+        Chain,
+        Rule,
+        Unknown // the batch itself, not one of your objects
+    };
+
+    // which of your objects the kernel rejected
+    struct ErrorLocation
+    {
+        ObjectKind kind = ObjectKind::Unknown;
+        std::string table;
+        std::string chain;                // empty for Table / Unknown
+        std::optional<size_t> rule_index; // Rule only: position in its chain, from 0
+    };
+
+    // one rejected message. Plain data: it stays valid after commit() returns.
+    struct BatchFailure
+    {
+        uint32_t seq = 0;
+        std::error_code code;                    // e.g. std::errc::operation_not_supported
+        ErrorLocation where;
+        std::optional<std::string> kernel_msg;   // the kernel's own explanation, when it gives one
+        std::optional<uint32_t> bad_attr_offset; // byte offset of the rejected attribute in the message
+
+        // Rule failures only:
+        std::optional<std::string> rule_text; // the rule as Rule::to_string() prints it
+        std::optional<size_t> expr_index;     // which expression the kernel rejected, from 0
+        std::string expr_name;                // its kind, e.g. "nat", "payload"
+    };
+
+    // The failure as text. First line: where and why, e.g.
+    //   rule #0 in chain 't/pre', expression #5 (nat): Operation not supported
+    // For a rule, the rule's expressions follow, with the rejected one marked.
+    std::string describe(const BatchFailure &failure);
+
+    // Thrown by commit() when the kernel rejects the batch. Nothing was applied.
+    //
+    //   what()     one line, the first failure:  "batch rejected: chain 't/bad': Operation not supported"
+    //   code()     the first failure's error, comparable with std::errc
+    //   failures() every rejected object, first (most likely cause) first
+    class BatchError : public std::system_error
+    {
+    public:
+        explicit BatchError(std::vector<BatchFailure> failures); // must not be empty
+        const std::vector<BatchFailure> &failures() const noexcept { return m_failures; }
+
+    private:
+        std::vector<BatchFailure> m_failures;
+    };
+
     class Batch
     {
     private:
-        nftnl_batch *m_batch;
         mnl_socket *m_socket;
         uint32_t m_seq;
         int fd;
 
-        const size_t BATCH_PAGE_SIZE = getpagesize() * 32;            // 128 KB pages
-        const size_t BATCH_OVERRUN_SIZE = UINT16_MAX + getpagesize(); // covers max_msg_size
-
     public:
         Batch()
-            : m_batch(nftnl_batch_alloc(BATCH_PAGE_SIZE, BATCH_OVERRUN_SIZE)),
-              m_socket(mnl_socket_open(NETLINK_NETFILTER)),
+            : m_socket(mnl_socket_open(NETLINK_NETFILTER)),
               m_seq(time(NULL))
         {
-            if (!m_batch)
-                throw std::runtime_error("nftnl_batch_alloc() failed! Could not allocate m_batch");
 
             if (!m_socket)
                 throw std::runtime_error("mnl_socket_open() failed");
@@ -48,11 +100,12 @@ namespace nftpp
 
         ~Batch()
         {
-            if (m_batch)
-                nftnl_batch_free(m_batch);
             mnl_socket_close(m_socket);
         }
 
+        // Sends the table, its chains and their rules as one transaction: the kernel
+        // applies all of it or none of it.
+        // Throws BatchError if the kernel rejects it, std::system_error if it can't be sent.
         void commit(const Table &table);
     };
 }

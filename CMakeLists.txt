@@ -55,6 +55,10 @@ target_link_libraries(nftpp
 
 
 
+target_compile_options(nftpp PRIVATE -Wall -Wextra)
+
+
+
 
 if(NFTPP_BUILD_EXAMPLES)
     add_executable(broken_batch examples/broken_batch.cpp)
@@ -62,4 +66,8 @@ if(NFTPP_BUILD_EXAMPLES)
 
     add_executable(basic_firewall examples/basic_firewall.cpp)
     target_link_libraries(basic_firewall PRIVATE nftpp)
+
+    add_executable(port_only examples/port_only.cpp)
+    target_link_libraries(port_only PRIVATE nftpp)
+
 endif()

@@ -19,7 +19,13 @@ Until 1.0.0, minor versions may contain breaking API changes.
   `Priority` holds nft's named priorities as plain numbers, so `Priority::Filter + 10` works.
 - `Table::chain()` and `Chain::rule()` to build a ruleset in place.
 - `Batch::commit()`: sends a whole table (chains and rules) to the kernel as one
-  atomic transaction.
+  atomic transaction. If the kernel rejects it, `commit()` throws `BatchError`
+  (a `std::system_error`) listing every rejected table, chain and rule.
+  Use `describe()` to print one; for a rule, it shows the rule's expressions and
+  marks the one the kernel rejected.
+- `Rule::to_string()` and `operator<<`: a rule's expressions, in the format of
+  `nft --debug=netlink`.
+- Port-only NAT targets (`dnat(":8080")`) take the table's family, as in nft.
 - Rule matches:
   - interfaces: `match_iifname`, `match_oifname` (exact, or prefix with trailing `*`)
   - addresses: `match_src_ip`, `match_dst_ip` (IPv4 only), `match_src_ip6`, `match_dst_ip6`
@@ -44,9 +50,6 @@ Until 1.0.0, minor versions may contain breaking API changes.
 
 ### Known limitations
 
-- `Batch::commit()` does not throw when the kernel rejects the batch yet. It prints the
-  rejected table, chain or rule and the kernel's message to standard output, then
-  returns normally. (In progress: it will throw `BatchError`.)
 - Hooks cover the `ip`, `ip6` and `inet` families only; `arp`, `bridge` and `netdev`
   base chains are not supported yet.
 - nftpp no longer needs any kernel headers in your code. If you include one yourself,

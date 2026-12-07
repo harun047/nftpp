@@ -78,7 +78,7 @@ namespace nftpp
 
         Chain &chain(const std::string &name)
         {
-            m_chains.emplace_back(name, m_name);
+            m_chains.emplace_back(name, m_name, m_family);
             return m_chains.back();
         }
     };

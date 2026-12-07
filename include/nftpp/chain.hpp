@@ -24,9 +24,9 @@ namespace nftpp
             std::optional<Policy> policy; // empty = kernel default (accept)
         };
 
-        Chain(const std::string &name, const std::string &table)
-            : m_chain(nftnl_chain_alloc()), m_table(table), m_name(name)
-
+        // normally made by Table::chain(), which passes the table's name and family
+        Chain(const std::string &name, const std::string &table, Family family)
+            : m_chain(nftnl_chain_alloc()), m_table(table), m_name(name), m_family(family)
         {
             if (!m_chain)
             {
@@ -35,6 +35,7 @@ namespace nftpp
 
             nftnl_chain_set_str(m_chain, NFTNL_CHAIN_NAME, m_name.c_str());
             nftnl_chain_set_str(m_chain, NFTNL_CHAIN_TABLE, m_table.c_str());
+            nftnl_chain_set_u32(m_chain, NFTNL_CHAIN_FAMILY, static_cast<uint32_t>(m_family));
         }
 
         ~Chain()
@@ -50,6 +51,7 @@ namespace nftpp
             : m_chain(other.m_chain),
               m_table(std::move(other.m_table)),
               m_name(std::move(other.m_name)),
+              m_family(other.m_family),
               m_base(std::move(other.m_base)),
               m_rules(std::move(other.m_rules))
         {
@@ -68,6 +70,7 @@ namespace nftpp
                 other.m_chain = nullptr;
                 m_table = std::move(other.m_table);
                 m_name = std::move(other.m_name);
+                m_family = other.m_family;
                 m_base = std::move(other.m_base);
                 m_rules = std::move(other.m_rules);
             }
@@ -92,6 +95,7 @@ namespace nftpp
         nftnl_chain *native_handle() const { return m_chain; }
         const std::string &name() const { return m_name; }
         const std::string &table() const { return m_table; }
+        Family family() const { return m_family; } // the table's family
 
         const std::deque<Rule> &rules() const
         {
@@ -100,7 +104,7 @@ namespace nftpp
 
         Rule &rule()
         {
-            m_rules.emplace_back(m_table, m_name);
+            m_rules.emplace_back(m_table, m_name, m_family);
             return m_rules.back();
         }
 
@@ -125,6 +129,7 @@ namespace nftpp
         nftnl_chain *m_chain;
         std::string m_table;
         std::string m_name;
+        Family m_family; // the table's
         std::optional<BaseConfig> m_base;
         std::deque<Rule> m_rules;
     };

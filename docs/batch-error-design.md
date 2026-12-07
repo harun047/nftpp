@@ -165,8 +165,8 @@ Each piece has a place in this:
 | `locate()` | `src/attr_walk.hpp/.cpp` | `OFFS` → path to the rejected field |
 | `KernelError`, `read_error()` | `src/batch.cpp` | read code, seq, `OFFS`, `MSG` from one reply |
 | `Origin` | `src/batch.cpp` | seq → which table / chain / rule, plus its bytes (`hdr`) |
-| `BatchFailure` | not written yet (plan step 2) | carries the resolved result as plain data |
-| `BatchError` | not written yet (plan steps 2–4) | delivers it in a form standard C++ code already knows how to catch |
+| `BatchFailure` | `include/nftpp/batch.hpp` | carries the resolved result as plain data |
+| `BatchError` | `include/nftpp/batch.hpp` | delivers it in a form standard C++ code already knows how to catch |
 
 ---
 
@@ -175,9 +175,9 @@ Each piece has a place in this:
 | Plan step | Status |
 |---|---|
 | 1. Bounds-check the `origins` lookup | ✅ done |
-| 2. Public types (`ErrorLocation`, `BatchFailure`, `BatchError`) | ⬜ |
-| 3. Collect a `BatchFailure` per error instead of printing | ⬜ (`KernelError` already carries `code`, `seq`, `bad_offset`, `message`) |
-| 4. Throw after the receive loop | ⬜ ← fixes "commit() returned normally" |
+| 2. Public types (`ErrorLocation`, `BatchFailure`, `BatchError`) | ✅ done |
+| 3. Collect a `BatchFailure` per error instead of printing | ✅ done |
+| 4. Throw after the receive loop | ✅ done |
 | 5. Parse the extended-ack TLVs | ✅ done (`read_error`) |
 | 6. Receive-side hardening (`ENOBUFS`, buffer size) | ⬜ |
 | 7. `OFFS` → "expression #N (name)" | 🟡 `locate()` exists, not yet turned into fields |

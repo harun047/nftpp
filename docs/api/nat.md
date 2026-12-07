@@ -53,7 +53,7 @@ post.rule().match_oifname("wan0").match_proto(L4Proto::TCP)
 | `"10.0.0.5-10.0.0.9"` | address range |
 | `"10.0.0.5:8000-8100"` | address and port range |
 | `"10.0.0.5-10.0.0.9:8000-8100"` | both ranges |
-| `":8080"` | port only, keep the address (see limitations) |
+| `":8080"` | port only, keep the address |
 | `"fd00::5"`, `"fd00::5-fd00::9"` | IPv6 address or range |
 | `"[fd00::5]:8080"`, `"[fd00::5-fd00::9]:8000-8100"` | IPv6 with a port: brackets required |
 
@@ -103,7 +103,13 @@ Combine with `|` (see [types.md](types.md#combining-flags)).
 | `NatFlag::Random` | `random` | randomise the source port mapping |
 | `NatFlag::FullyRandom` | `fully-random` | fully randomise it (no `random` together with this) |
 
-## Limitations
+## Address family
 
-- **Port-only targets** (`":8080"`) parse, but they reach the kernel without an address family,
-  and the kernel is likely to reject them. This has not been tested yet; give an address as well.
+The kernel's NAT needs to know whether it rewrites IPv4 or IPv6. nftpp works it out, as nft does:
+
+- **With an address**, from the address: `"10.0.0.5"` is IPv4, `"[fd00::5]"` is IPv6. In an
+  `inet` table, an IPv4 target only rewrites IPv4 connections; add a second rule for IPv6.
+- **Port only** (`":8080"`), from the table: `ip`, `ip6`, or in an `inet` table, both.
+
+An address that can never match its table, such as an IPv6 target in an `ip` table, throws
+`std::invalid_argument` when you build the rule.

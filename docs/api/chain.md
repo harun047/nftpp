@@ -86,6 +86,7 @@ the kernel uses `Accept`.
 |---|---|
 | `Rule &rule()` | Adds a rule at the end of the chain and returns it. |
 | `const std::string &name() const`, `const std::string &table() const` | The chain and table names. |
+| `Family family() const` | The table's family. |
 | `bool is_base() const` | `true` after `make_base()`. |
 | `const std::deque<Rule> &rules() const` | The rules added so far. |
 | `nftnl_chain *native_handle() const` | The underlying libnftnl chain. |

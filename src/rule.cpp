@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <array>
+#include <ostream>
 #include <optional>
 
 #include "nftpp/rule.hpp"
@@ -361,9 +362,17 @@ namespace nftpp
         NatTarget t = target; // the struct form may not have been validated yet
         t.validate();         // checks the addresses and ports, sets t.family
 
+        // an address that can never match the table: IPv6 in an ip table, IPv4 in an ip6 table
+        if (t.family && (m_family == Family::Ip || m_family == Family::Ip6) && *t.family != m_family)
+            throw std::invalid_argument(std::string(*t.family == Family::Ip ? "IPv4" : "IPv6") +
+                                        " NAT target in an " + (m_family == Family::Ip ? "ip" : "ip6") +
+                                        " table: use the table's address family, or an inet table");
+
         NatParams p{};
         p.type = type == NatType::DNAT ? NFT_NAT_DNAT : NFT_NAT_SNAT;
-        p.family = t.family ? static_cast<uint32_t>(*t.family) : 0; // 0 = NFPROTO_UNSPEC: port only
+        // the address says IPv4 or IPv6. Port only (":8080"): no address, so use the table's
+        // family, as nft does ("inet" in an inet table = whichever the packet is)
+        p.family = static_cast<uint32_t>(t.family ? *t.family : m_family);
         if (t.flags != NatFlag::None)
             p.flags = static_cast<uint32_t>(t.flags);
 
@@ -408,6 +417,34 @@ namespace nftpp
         NatParams p = build_nat(target, type);
         add(detail::make_nat(p));
         return *this;
+    }
+
+    std::string Rule::to_string() const
+    {
+        // libnftnl writes into a buffer we give it. Grow the buffer until the text fits,
+        // so a long rule is never cut off.
+        std::string out(1024, '\0');
+        while (true)
+        {
+            const int n = nftnl_rule_snprintf(out.data(), out.size(), m_rule, NFTNL_OUTPUT_DEFAULT, 0);
+            if (n < 0)
+                throw std::runtime_error("nftnl_rule_snprintf() failed");
+            if (static_cast<size_t>(n) + 1 < out.size()) // fitted, with room to spare
+            {
+                out.resize(static_cast<size_t>(n));
+                break;
+            }
+            out.assign(out.size() * 2, '\0');
+        }
+
+        while (!out.empty() && (out.back() == '\n' || out.back() == ' '))
+            out.pop_back(); // libnftnl ends with a newline: leave line endings to the caller
+        return out;
+    }
+
+    std::ostream &operator<<(std::ostream &os, const Rule &rule)
+    {
+        return os << rule.to_string();
     }
 
     Rule &Rule::dnat(const NatTarget &t) { return nat(t, NatType::DNAT); }

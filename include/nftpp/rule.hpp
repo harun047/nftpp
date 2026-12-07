@@ -2,6 +2,7 @@
 
 #pragma once
 #include <cstdint>
+#include <iosfwd>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -19,6 +20,7 @@ namespace nftpp
         nftnl_rule *m_rule;
         std::string m_table;
         std::string m_chain;
+        Family m_family; // the table's
 
         void add(Expr e);
 
@@ -40,8 +42,9 @@ namespace nftpp
         NatParams build_nat(const NatTarget &target, NatType type);
 
     public:
-        Rule(const std::string &table, const std::string &chain)
-            : m_rule(nftnl_rule_alloc()), m_table(table), m_chain(chain)
+        // normally made by Chain::rule(), which passes the table's name and family
+        Rule(const std::string &table, const std::string &chain, Family family)
+            : m_rule(nftnl_rule_alloc()), m_table(table), m_chain(chain), m_family(family)
         {
             if (!m_rule)
             {
@@ -50,6 +53,7 @@ namespace nftpp
 
             nftnl_rule_set_str(m_rule, NFTNL_RULE_TABLE, m_table.c_str());
             nftnl_rule_set_str(m_rule, NFTNL_RULE_CHAIN, m_chain.c_str());
+            nftnl_rule_set_u32(m_rule, NFTNL_RULE_FAMILY, static_cast<uint32_t>(m_family));
         }
 
         ~Rule()
@@ -66,7 +70,8 @@ namespace nftpp
         Rule(Rule &&other) noexcept
             : m_rule(other.m_rule),
               m_table(std::move(other.m_table)),
-              m_chain(std::move(other.m_chain))
+              m_chain(std::move(other.m_chain)),
+              m_family(other.m_family)
         {
             other.m_rule = nullptr;
         }
@@ -84,6 +89,7 @@ namespace nftpp
 
                 m_table = std::move(other.m_table);
                 m_chain = std::move(other.m_chain);
+                m_family = other.m_family;
             }
             return *this;
         }
@@ -91,6 +97,11 @@ namespace nftpp
         nftnl_rule *native_handle() const { return m_rule; }
         const std::string &table() const { return m_table; }
         const std::string &chain() const { return m_chain; }
+        Family family() const { return m_family; } // the table's family
+
+        // The rule's expressions, as libnftnl prints them: the same format as
+        // `nft --debug=netlink`. For reading and comparing, not for parsing.
+        std::string to_string() const;
 
         // ---- interface matches ----
         // "eth0" = exact match, "ppp*" = prefix match. Name must be 1-15 chars according to the #define IF_NAMESIZE 16 in net/if.h
@@ -169,5 +180,8 @@ namespace nftpp
         Rule &match_src_addr(const std::string &cidr);
         Rule &match_dst_addr(const std::string &cidr);
     };
+
+    // std::cout << rule;  prints rule.to_string()
+    std::ostream &operator<<(std::ostream &os, const Rule &rule);
 
 }

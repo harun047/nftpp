@@ -15,7 +15,7 @@ namespace nftpp::detail
     struct IpAddr
     {
         uint8_t family = 0;              // NFPROTO_IPV4 / NFPROTO_IPV6
-        std::array<uint8_t, 16> bytes{}; // network byte order; IPv4 uses the first 4
+        std::array<uint8_t, 16> bytes{}; // network byte order; IPv4 uses the first 4, IPv6 uses all 16
 
         uint32_t len() const { return family == NFPROTO_IPV4 ? 4 : 16; }
         const uint8_t *data() const { return bytes.data(); }

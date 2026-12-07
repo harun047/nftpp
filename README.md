@@ -66,12 +66,21 @@ Methods throw instead of returning error codes:
 |---|---|
 | `std::invalid_argument` | bad input, while you build the rule: a bad address or prefix, port 0, a backwards range, an empty interface name, a mark with bits outside its mask |
 | `std::runtime_error` | libnftnl could not allocate an object |
+| `nftpp::BatchError` | the kernel rejected the batch; nothing was applied. `failures()` lists every rejected table, chain and rule |
 | `std::system_error` | `Batch::commit()` could not send the batch (socket errors, a batch too large for the send buffer) |
 
 A mistake in your own code fails where you made it, before anything reaches the kernel.
+`BatchError` derives from `std::system_error`, so a plain `catch (const std::exception &)`
+still catches it:
 
-> **Not yet:** when the kernel itself rejects a batch, `commit()` prints the rejected table,
-> chain or rule to standard output instead of throwing. Throwing a `BatchError` is in progress.
+```cpp
+try { batch.commit(fw); }
+catch (const BatchError &e) {
+    std::cerr << e.what() << "\n";   // batch rejected: chain 'fw/input': Operation not supported
+    for (const auto &f : e.failures())
+        std::cerr << "  " << describe(f) << "\n";
+}
+```
 
 ## Documentation
 
