@@ -2,6 +2,8 @@
 
 One page per part of the library. For a walk-through, see [../guide.md](../guide.md).
 
+> These pages were written by Claude, Anthropic's AI assistant, from the nftpp source code.
+
 ```cpp
 #include <nftpp/nftpp.hpp>   // everything; or include the single headers below
 ```
