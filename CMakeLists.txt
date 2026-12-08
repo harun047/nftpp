@@ -85,3 +85,50 @@ if(NFTPP_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+
+#standard gnu directories 
+include(GNUInstallDirs)
+
+#install the headers (with nftpp prefix)
+install(DIRECTORY include/nftpp
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+# install the libraries
+install (TARGETS nftpp
+         EXPORT nftppTargets
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} # .a (static)
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} # .so (shared lib)
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # .dll (Windows)
+        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install (EXPORT nftppTargets
+        NAMESPACE nftpp::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/nftpp
+)
+
+target_compile_features(nftpp PUBLIC cxx_std_20)
+
+set_target_properties(nftpp PROPERTIES
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}
+)
+
+include(CMakePackageConfigHelpers)
+
+configure_package_config_file(
+    cmake/nftppConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/nftppConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/nftpp)
+
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/nftppConfigVersion.cmake
+    COMPATIBILITY SameMinorVersion)
+
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/nftppConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/nftppConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/nftpp)
+
+

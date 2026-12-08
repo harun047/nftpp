@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+find_dependency(PkgConfig)
+pkg_check_modules(LIBNFTNL REQUIRED IMPORTED_TARGET libnftnl)
+pkg_check_modules(LIBMNL REQUIRED IMPORTED_TARGET libmnl)
+
+include("${CMAKE_CURRENT_LIST_DIR}/nftppTargets.cmake")
+
+check_required_components(nftpp)
