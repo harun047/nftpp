@@ -86,12 +86,12 @@ std::cout << rule << "\n";
 
 Methods throw instead of returning error codes:
 
-| Exception | When |
-|---|---|
+| Exception               | When                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `std::invalid_argument` | bad input, while you build the rule: a bad address or prefix, port 0, a backwards range, an empty interface name, a mark with bits outside its mask, an IPv6 address in an `ip` table |
-| `std::runtime_error` | libnftnl could not allocate an object |
-| `nftpp::BatchError` | the kernel rejected the batch; nothing was applied. `failures()` lists every rejected table, chain and rule |
-| `std::system_error` | `Batch::commit()` could not send the batch (socket errors, a batch too large for the send buffer) |
+| `std::runtime_error`    | libnftnl could not allocate an object                                                                                                                                                 |
+| `nftpp::BatchError`     | the kernel rejected the batch; nothing was applied. `failures()` lists every rejected table, chain and rule                                                                           |
+| `std::system_error`     | `Batch::commit()` could not send the batch (socket errors, a batch too large for the send buffer)                                                                                     |
 
 A mistake in your own code fails where you made it, before anything reaches the kernel.
 `BatchError` derives from `std::system_error`, so a plain `catch (const std::exception &)`
@@ -178,16 +178,94 @@ user namespaces or `nft`, those tests are skipped. See [CONTRIBUTING.md](CONTRIB
 
 The test suite was written with [Claude](https://claude.com/claude-code) (Anthropic).
 
-## Using it in your project
+## Installation
 
-There are no install rules yet. Add nftpp to your CMake project as a subdirectory, for
-example a git submodule:
+### Requirements
+
+- CMake ≥ 3.16
+- A C++20 compiler
+- `pkg-config` (or `pkgconf`)
+- Development files for **libnftnl** and **libmnl**
+  - Debian/Ubuntu: `sudo apt install libnftnl-dev libmnl-dev pkg-config`
+  - Fedora: `sudo dnf install libnftnl-devel libmnl-devel pkgconf-pkg-config`
+  - Arch: `sudo pacman -S libnftnl libmnl pkgconf`
+
+### Build and install
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+sudo cmake --install build
+```
+
+By default this installs to `/usr/local`. To choose another location:
+
+```sh
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local
+cmake --build build
+cmake --install build
+```
+
+To stage the install into a package root (e.g. for packaging):
+
+```sh
+DESTDIR=/tmp/stage cmake --install build
+```
+
+### What gets installed
+
+Paths follow the standard GNU layout (`GNUInstallDirs`), relative to the prefix.
+The library directory may be `lib64` or `lib/<triplet>` depending on your distro.
+
+| What                                                                                         | Location           |
+| -------------------------------------------------------------------------------------------- | ------------------ |
+| Public headers                                                                               | `include/nftpp/`   |
+| Library (`libnftpp.a`, or `libnftpp.so` + symlinks if built with `-DBUILD_SHARED_LIBS=ON`)   | `lib/`             |
+| CMake package files (`nftppConfig.cmake`, `nftppConfigVersion.cmake`, `nftppTargets*.cmake`) | `lib/cmake/nftpp/` |
+
+### Build options
+
+| Option                    | Default | Description                                                    |
+| ------------------------- | ------- | -------------------------------------------------------------- |
+| `NFTPP_BUILD_EXAMPLES`    | `OFF`   | Build the programs in `examples/`                              |
+| `NFTPP_BUILD_TESTS`       | `OFF`   | Build the tests in `tests/` (uses GoogleTest, or downloads it) |
+| `NFTPP_ENABLE_SANITIZERS` | `OFF`   | Build with AddressSanitizer + UBSan                            |
+| `BUILD_SHARED_LIBS`       | `OFF`   | Build a shared library instead of a static one                 |
+
+### Using nftpp from another CMake project
 
 ```cmake
-add_subdirectory(third_party/nftpp)
-target_link_libraries(your_app PRIVATE nftpp::nftpp)
+find_package(nftpp 0.1 REQUIRED)
+
+add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE nftpp::nftpp)
+```
+
+`find_package(nftpp)` also locates `libnftnl` and `libmnl` through pkg-config
+and links them for you, so you do not need to list them yourself. The consuming
+system therefore needs `pkg-config` and the libnftnl/libmnl development
+packages installed too.
+
+If you installed to a non-default prefix, tell CMake and pkg-config where to look:
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=$HOME/.local
+```
+
+Version compatibility is `SameMinorVersion`: a project requesting `0.1` will
+accept any `0.1.x`, but not `0.2`.
+
+### Uninstall
+
+CMake has no built-in uninstall target, but it records what it installed:
+
+```sh
+sudo xargs rm -v < build/install_manifest.txt
+```
+
 ```
 
 ## License
 
 GPL-2.0-or-later. See [LICENSE](LICENSE).
+```
