@@ -70,15 +70,22 @@ if(DOXYGEN_FOUND)
 endif()
 
 if(NFTPP_BUILD_EXAMPLES)
-    add_executable(broken_batch examples/broken_batch.cpp)
-    target_link_libraries(broken_batch PRIVATE nftpp)
+    set(NFTPP_EXAMPLES
+        basic_firewall
+        broken_batch
+        port_only
+        nat_gateway
+        ssh_rate_limit
+        ipv6_firewall
+        packet_marks
+        remove_rule
+        error_handling
+        print_rules)
 
-    add_executable(basic_firewall examples/basic_firewall.cpp)
-    target_link_libraries(basic_firewall PRIVATE nftpp)
-
-    add_executable(port_only examples/port_only.cpp)
-    target_link_libraries(port_only PRIVATE nftpp)
-
+    foreach(example IN LISTS NFTPP_EXAMPLES)
+        add_executable(${example} examples/${example}.cpp)
+        target_link_libraries(${example} PRIVATE nftpp)
+    endforeach()
 endif()
 
 if(NFTPP_BUILD_TESTS)
